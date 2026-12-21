@@ -1,0 +1,13 @@
+{
+  "name": "todo-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A static To Do list tracker with a drag-and-drop board, list view, and archive.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
