@@ -14,8 +14,8 @@ function makeStore(seed) {
 
 test('store loads saved data and freezes the state snapshot', () => {
   const { store } = makeStore({
-    todos: [{ title: 'A', status: 'To Do', description: 'a' }],
-    archived: [{ title: 'Old', status: 'Done', description: 'old' }],
+    todos: [{ title: 'A', status: 'To Do', description: 'a', notes: 'Note a' }],
+    archived: [{ title: 'Old', status: 'Done', description: 'old', notes: 'Old note' }],
   });
   assert.equal(store.state.loaded, true);
   assert.equal(store.state.todos.length, 1);
@@ -25,14 +25,19 @@ test('store loads saved data and freezes the state snapshot', () => {
 
 test('create trims input and always starts in To Do', () => {
   const { store } = makeStore();
-  store.create({ title: '  Task  ', description: '  Details  ', status: 'Done' });
+  store.create({
+    title: '  Task  ',
+    description: '  Details  ',
+    notes: '  Note  ',
+    status: 'Done',
+  });
   store.create({ title: 'Second', description: 'More' });
   assert.deepEqual(store.state.todos, [
-    { title: 'Task', status: 'To Do', description: 'Details' },
-    { title: 'Second', status: 'To Do', description: 'More' },
+    { title: 'Task', status: 'To Do', description: 'Details', notes: 'Note' },
+    { title: 'Second', status: 'To Do', description: 'More', notes: '' },
   ]);
   for (const todo of store.state.todos) {
-    assert.deepEqual(Object.keys(todo), ['title', 'status', 'description']);
+    assert.deepEqual(Object.keys(todo), ['title', 'status', 'description', 'notes']);
   }
 });
 
@@ -44,14 +49,18 @@ test('create validates required fields and leaves state untouched on failure', (
     () => store.create({ title: 'x'.repeat(201), description: 'y' }),
     /200 characters/,
   );
+  assert.throws(
+    () => store.create({ title: 'x', description: 'y', notes: 'n'.repeat(10001) }),
+    /10000 characters/,
+  );
   assert.equal(store.state.todos.length, 0);
 });
 
 test('update merges partial patches and validates status', () => {
   const { store } = makeStore({
     todos: [
-      { title: 'A', status: 'To Do', description: 'a' },
-      { title: 'B', status: 'In Progress', description: 'b' },
+      { title: 'A', status: 'To Do', description: 'a', notes: 'Note a' },
+      { title: 'B', status: 'In Progress', description: 'b', notes: 'Note b' },
     ],
   });
   store.update(0, { status: 'In Progress' });
@@ -59,6 +68,7 @@ test('update merges partial patches and validates status', () => {
     title: 'A',
     status: 'In Progress',
     description: 'a',
+    notes: 'Note a',
   });
 
   store.update(1, { title: '  B2  ', description: ' b2 ' });
@@ -66,10 +76,15 @@ test('update merges partial patches and validates status', () => {
     title: 'B2',
     status: 'In Progress',
     description: 'b2',
+    notes: 'Note b',
   });
+
+  store.update(1, { notes: '  Updated notes  ' });
+  assert.equal(store.state.todos[1].notes, 'Updated notes');
 
   assert.throws(() => store.update(0, { status: 'Blocked' }), /Status must be one of/);
   assert.throws(() => store.update(0, { title: '' }), /Title is required/);
+  assert.throws(() => store.update(0, { notes: 'n'.repeat(10001) }), /10000 characters/);
   assert.throws(() => store.update(9, { title: 'x' }), /ToDo not found/);
   assert.throws(() => store.remove(-1), /ToDo not found/);
   assert.equal(store.state.todos[0].status, 'In Progress');
@@ -78,12 +93,14 @@ test('update merges partial patches and validates status', () => {
 test('remove deletes by index and reports missing indexes', () => {
   const { store } = makeStore({
     todos: [
-      { title: 'A', status: 'To Do', description: 'a' },
-      { title: 'B', status: 'To Do', description: 'b' },
+      { title: 'A', status: 'To Do', description: 'a', notes: '' },
+      { title: 'B', status: 'To Do', description: 'b', notes: '' },
     ],
   });
   store.remove(0);
-  assert.deepEqual(store.state.todos, [{ title: 'B', status: 'To Do', description: 'b' }]);
+  assert.deepEqual(store.state.todos, [
+    { title: 'B', status: 'To Do', description: 'b', notes: '' },
+  ]);
   assert.throws(() => store.remove(0.5), /ToDo not found/);
   assert.throws(() => store.remove(3), /ToDo not found/);
 });
@@ -91,8 +108,8 @@ test('remove deletes by index and reports missing indexes', () => {
 test('archiving only accepts Done ToDos and moves them out of the board', () => {
   const { store } = makeStore({
     todos: [
-      { title: 'Pending', status: 'In Review', description: 'Not done' },
-      { title: 'Finished', status: 'Done', description: 'Done' },
+      { title: 'Pending', status: 'In Review', description: 'Not done', notes: 'Pending note' },
+      { title: 'Finished', status: 'Done', description: 'Done', notes: 'Done note' },
     ],
   });
 
@@ -102,24 +119,24 @@ test('archiving only accepts Done ToDos and moves them out of the board', () => 
 
   store.archive(1);
   assert.deepEqual(store.state.todos, [
-    { title: 'Pending', status: 'In Review', description: 'Not done' },
+    { title: 'Pending', status: 'In Review', description: 'Not done', notes: 'Pending note' },
   ]);
   assert.deepEqual(store.state.archived, [
-    { title: 'Finished', status: 'Done', description: 'Done' },
+    { title: 'Finished', status: 'Done', description: 'Done', notes: 'Done note' },
   ]);
   assert.throws(() => store.archive(5), /ToDo not found/);
 });
 
 test('archived ToDos can be restored to Done or deleted', () => {
   const { store } = makeStore({
-    todos: [{ title: 'Task', status: 'Done', description: 'Details' }],
+    todos: [{ title: 'Task', status: 'Done', description: 'Details', notes: 'Task note' }],
   });
   store.archive(0);
   assert.equal(store.state.todos.length, 0);
 
   store.restore(0);
   assert.deepEqual(store.state.todos, [
-    { title: 'Task', status: 'Done', description: 'Details' },
+    { title: 'Task', status: 'Done', description: 'Details', notes: 'Task note' },
   ]);
   assert.equal(store.state.archived.length, 0);
   assert.throws(() => store.restore(0), /Archived ToDo not found/);
@@ -132,8 +149,8 @@ test('archived ToDos can be restored to Done or deleted', () => {
 
 test('importData replaces one or both lists in a single save', () => {
   const { store, adapter } = makeStore({
-    todos: [{ title: 'Old current', status: 'To Do', description: 'old' }],
-    archived: [{ title: 'Old archived', status: 'Done', description: 'old' }],
+    todos: [{ title: 'Old current', status: 'To Do', description: 'old', notes: 'old note' }],
+    archived: [{ title: 'Old archived', status: 'Done', description: 'old', notes: 'old note' }],
   });
 
   let saves = 0;
@@ -146,26 +163,37 @@ test('importData replaces one or both lists in a single save', () => {
   const counts = store.importData({
     current: {
       name: 'current_todos.json',
-      text: JSON.stringify([{ title: ' New ', status: 'In Progress', description: ' New details ' }]),
+      text: JSON.stringify([
+        {
+          title: ' New ',
+          status: 'In Progress',
+          description: ' New details ',
+          notes: ' New note ',
+        },
+      ]),
     },
   });
   assert.deepEqual(counts, { todos: 1, archived: 1 });
   assert.deepEqual(store.state.todos, [
-    { title: 'New', status: 'In Progress', description: 'New details' },
+    { title: 'New', status: 'In Progress', description: 'New details', notes: 'New note' },
   ]);
   assert.deepEqual(store.state.archived, [
-    { title: 'Old archived', status: 'Done', description: 'old' },
+    { title: 'Old archived', status: 'Done', description: 'old', notes: 'old note' },
   ]);
   assert.equal(saves, 1);
 
   const both = store.importData({
     current: {
       name: 'current_todos.json',
-      text: JSON.stringify([{ title: 'Fresh', status: 'To Do', description: 'Fresh details' }]),
+      text: JSON.stringify([
+        { title: 'Fresh', status: 'To Do', description: 'Fresh details', notes: 'Fresh note' },
+      ]),
     },
     archived: {
       name: 'archived_todos.json',
-      text: JSON.stringify([{ title: 'Kept', status: 'To Do', description: 'Forced Done' }]),
+      text: JSON.stringify([
+        { title: 'Kept', status: 'To Do', description: 'Forced Done', notes: 'Forced note' },
+      ]),
     },
   });
   assert.deepEqual(both, { todos: 1, archived: 1 });
@@ -174,6 +202,7 @@ test('importData replaces one or both lists in a single save', () => {
     title: 'Kept',
     status: 'Done',
     description: 'Forced Done',
+    notes: 'Forced note',
   });
   assert.equal(saves, 2);
 
@@ -182,8 +211,8 @@ test('importData replaces one or both lists in a single save', () => {
 
 test('importData validates every file before changing state', () => {
   const { store, adapter } = makeStore({
-    todos: [{ title: 'Keep me', status: 'To Do', description: 'Original' }],
-    archived: [{ title: 'Archived', status: 'Done', description: 'Keep' }],
+    todos: [{ title: 'Keep me', status: 'To Do', description: 'Original', notes: 'Original note' }],
+    archived: [{ title: 'Archived', status: 'Done', description: 'Keep', notes: 'Keep note' }],
   });
   let saves = 0;
   const originalSave = adapter.save.bind(adapter);
@@ -198,11 +227,24 @@ test('importData validates every file before changing state', () => {
       store.importData({
         current: {
           name: 'current_todos.json',
-          text: JSON.stringify([{ title: 'Valid', status: 'Done', description: 'Valid' }]),
+          text: JSON.stringify([
+            { title: 'Valid', status: 'Done', description: 'Valid', notes: '' },
+          ]),
         },
         archived: { name: 'archived_todos.json', text: 'not json' },
       }),
     /archived_todos\.json does not contain valid JSON\./,
+  );
+
+  assert.throws(
+    () =>
+      store.importData({
+        current: {
+          name: 'current_todos.json',
+          text: JSON.stringify([{ title: 'Missing', status: 'To Do', description: 'No notes' }]),
+        },
+      }),
+    /must include a notes string/,
   );
 
   assert.equal(saves, 0);
@@ -224,12 +266,14 @@ test('importData can recover a store whose saved data failed to load', () => {
   store.importData({
     current: {
       name: 'current_todos.json',
-      text: JSON.stringify([{ title: 'Recovered', status: 'Done', description: 'From file' }]),
+      text: JSON.stringify([
+        { title: 'Recovered', status: 'Done', description: 'From file', notes: 'Recovered note' },
+      ]),
     },
   });
   assert.equal(store.state.loaded, true);
   assert.deepEqual(store.state.todos, [
-    { title: 'Recovered', status: 'Done', description: 'From file' },
+    { title: 'Recovered', status: 'Done', description: 'From file', notes: 'Recovered note' },
   ]);
 });
 
@@ -305,7 +349,7 @@ test('a second store restores everything saved through localStorage', () => {
 
   const first = new TT.TodoStore(TT.createLocalStorageAdapter(storage));
   first.load();
-  first.create({ title: 'Persisted', description: 'Survives a reload' });
+  first.create({ title: 'Persisted', description: 'Survives a reload', notes: 'Keep notes' });
   first.update(0, { status: 'Done' });
   first.archive(0);
 
@@ -313,6 +357,6 @@ test('a second store restores everything saved through localStorage', () => {
   second.load();
   assert.deepEqual(second.state.todos, []);
   assert.deepEqual(second.state.archived, [
-    { title: 'Persisted', status: 'Done', description: 'Survives a reload' },
+    { title: 'Persisted', status: 'Done', description: 'Survives a reload', notes: 'Keep notes' },
   ]);
 });

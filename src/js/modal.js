@@ -36,6 +36,7 @@
       this.#open('create', null, {
         title: '',
         description: '',
+        notes: '',
         status: TT.DEFAULT_STATUS,
       });
     }
@@ -44,6 +45,7 @@
       this.#open('edit', index, {
         title: todo.title,
         description: todo.description,
+        notes: todo.notes ?? '',
         status: todo.status,
       });
     }
@@ -134,7 +136,7 @@
       const field = event.target.name;
       if (!field) return;
       this.#clearFieldError(field);
-      if (field === 'title' || field === 'description') {
+      if (field === 'title' || field === 'description' || field === 'notes') {
         this.#updateCounts();
       }
     }
@@ -154,6 +156,7 @@
       const values = {
         title: this.#form.elements.title.value,
         description: this.#form.elements.description.value,
+        notes: this.#form.elements.notes.value,
         status: isEdit && statusField ? statusField.value : TT.DEFAULT_STATUS,
       };
 
@@ -248,6 +251,7 @@
       const fields = [
         ['title', TT.LIMITS.title],
         ['description', TT.LIMITS.description],
+        ['notes', TT.LIMITS.notes],
       ];
       for (const [field, limit] of fields) {
         const control = this.#form.elements[field];
@@ -409,6 +413,22 @@
                 aria-describedby="description-error"
               >${escapeHtml(todo.description)}</textarea>
               <p class="field-error" id="description-error" data-error-for="description" hidden></p>
+            </div>
+
+            <div class="field">
+              <div class="field-label-row">
+                <label class="field-label" for="todo-notes">Notes</label>
+                <span class="char-count" data-count-for="notes" aria-hidden="true">0 / ${LIMITS.notes}</span>
+              </div>
+              <textarea
+                id="todo-notes"
+                name="notes"
+                rows="4"
+                maxlength="${LIMITS.notes}"
+                placeholder="Optional notes, links, or reminders…"
+                aria-describedby="notes-error"
+              >${escapeHtml(todo.notes)}</textarea>
+              <p class="field-error" id="notes-error" data-error-for="notes" hidden></p>
             </div>
 
             ${statusField}

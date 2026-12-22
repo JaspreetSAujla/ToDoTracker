@@ -86,7 +86,13 @@
       root: byId('modal-root'),
       onSave: (values, context) => {
         if (context.mode === 'create') {
-          persist(() => store.create({ title: values.title, description: values.description }));
+          persist(() =>
+            store.create({
+              title: values.title,
+              description: values.description,
+              notes: values.notes,
+            }),
+          );
           toaster.show('ToDo created in To Do.', { tone: 'success' });
         } else {
           persist(() => store.update(context.index, values));
