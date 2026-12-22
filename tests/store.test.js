@@ -209,6 +209,89 @@ test('importData replaces one or both lists in a single save', () => {
   assert.throws(() => store.importData({}), /Choose at least one file/);
 });
 
+test('importData replaces lists from CSV entries when format is csv', () => {
+  const { store, adapter } = makeStore({
+    todos: [{ title: 'Old current', status: 'To Do', description: 'old', notes: 'old note' }],
+    archived: [{ title: 'Old archived', status: 'Done', description: 'old', notes: 'old note' }],
+  });
+
+  let saves = 0;
+  const originalSave = adapter.save.bind(adapter);
+  adapter.save = (state) => {
+    saves += 1;
+    originalSave(state);
+  };
+
+  const counts = store.importData({
+    current: {
+      name: 'current_todos.csv',
+      format: 'csv',
+      text:
+        'title,status,description,notes\n' +
+        'CSV Task,In Progress,"Details, here","Note ""quoted"""\n',
+    },
+  });
+  assert.deepEqual(counts, { todos: 1, archived: 1 });
+  assert.deepEqual(store.state.todos, [
+    {
+      title: 'CSV Task',
+      status: 'In Progress',
+      description: 'Details, here',
+      notes: 'Note "quoted"',
+    },
+  ]);
+  assert.deepEqual(store.state.archived, [
+    { title: 'Old archived', status: 'Done', description: 'old', notes: 'old note' },
+  ]);
+  assert.equal(saves, 1);
+
+  const both = store.importData({
+    current: {
+      name: 'current_todos.csv',
+      format: 'csv',
+      text: 'title,status,description,notes\nFresh,To Do,Fresh details,Fresh note\n',
+    },
+    archived: {
+      name: 'archived_todos.csv',
+      format: 'csv',
+      text: 'title,status,description,notes\nKept,To Do,Forced Done,Forced note\n',
+    },
+  });
+  assert.deepEqual(both, { todos: 1, archived: 1 });
+  assert.deepEqual(store.state.todos[0], {
+    title: 'Fresh',
+    status: 'To Do',
+    description: 'Fresh details',
+    notes: 'Fresh note',
+  });
+  assert.deepEqual(store.state.archived[0], {
+    title: 'Kept',
+    status: 'Done',
+    description: 'Forced Done',
+    notes: 'Forced note',
+  });
+  assert.equal(saves, 2);
+
+  assert.throws(
+    () =>
+      store.importData({
+        current: {
+          name: 'current_todos.csv',
+          format: 'csv',
+          text: 'title,status,description,notes\nFresh,To Do,Fresh details,Fresh note\n',
+        },
+        archived: {
+          name: 'archived_todos.csv',
+          format: 'csv',
+          text: 'not a CSV header\n',
+        },
+      }),
+    /archived_todos\.csv must start with the header row/,
+  );
+  assert.equal(saves, 2);
+  assert.equal(store.state.todos[0].title, 'Fresh');
+});
+
 test('importData validates every file before changing state', () => {
   const { store, adapter } = makeStore({
     todos: [{ title: 'Keep me', status: 'To Do', description: 'Original', notes: 'Original note' }],

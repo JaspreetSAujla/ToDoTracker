@@ -107,9 +107,10 @@
     }
 
     /**
-     * Replace current and/or archived ToDos with parsed JSON file contents.
-     * Each entry is { name, text }. Everything is validated before saving so a
-     * bad file never leaves a half-applied import. Returns the new list lengths.
+     * Replace current and/or archived ToDos with parsed JSON or CSV file
+     * contents. Each entry is { name, text, format? }, where format defaults to
+     * json. Everything is validated before saving so a bad file never leaves a
+     * half-applied import. Returns the new list lengths.
      */
     importData({ current, archived } = {}) {
       if (!current && !archived) {
@@ -117,13 +118,15 @@
       }
       const next = { todos: this.state.todos, archived: this.state.archived };
       if (current) {
-        next.todos = TT.parseTodosJson(current.text, {
+        next.todos = TT.parseTodos(current.text, {
+          format: current.format ?? 'json',
           archived: false,
           sourceName: current.name || 'The current ToDos file',
         });
       }
       if (archived) {
-        next.archived = TT.parseTodosJson(archived.text, {
+        next.archived = TT.parseTodos(archived.text, {
+          format: archived.format ?? 'json',
           archived: true,
           sourceName: archived.name || 'The archived ToDos file',
         });
