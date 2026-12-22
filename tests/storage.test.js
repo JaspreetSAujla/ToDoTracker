@@ -166,15 +166,144 @@ test('parseTodosJson rejects malformed files with helpful messages', () => {
   );
 });
 
+test('serializeTodosCsv writes the four-column header and RFC 4180 escaping', () => {
+  const text = TT.serializeTodosCsv([
+    {
+      title: 'A',
+      status: 'Done',
+      description: 'Details, with comma',
+      notes: 'Note "A"\nsecond line',
+      id: 7,
+      extra: true,
+    },
+    { title: 'B', status: 'Unknown', description: 'Other' },
+  ]);
+  assert.equal(text.endsWith('\n'), true);
+  assert.equal(
+    text,
+    'title,status,description,notes\n' +
+      'A,Done,"Details, with comma","Note ""A""\nsecond line"\n' +
+      'B,To Do,Other,\n',
+  );
+  assert.equal(TT.serializeTodosCsv(null), 'title,status,description,notes\n');
+  assert.equal(TT.serializeTodosCsv([]), 'title,status,description,notes\n');
+});
+
+test('parseTodosCsv accepts headers in any order and normalizes fields', () => {
+  const csv =
+    '\uFEFFnotes,title,status,description\r\n' +
+    '"  Note one  ","  First  ",In Review,"  Details, extra  "\r\n' +
+    ',"Second",Done,"Line 1\nLine 2"\r\n';
+  const parsed = TT.parseTodosCsv(csv, { sourceName: 'current_todos.csv' });
+  assert.deepEqual(parsed, [
+    { title: 'First', status: 'In Review', description: 'Details, extra', notes: 'Note one' },
+    { title: 'Second', status: 'Done', description: 'Line 1\nLine 2', notes: '' },
+  ]);
+  for (const todo of parsed) {
+    assert.deepEqual(Object.keys(todo), ['title', 'status', 'description', 'notes']);
+  }
+  assert.deepEqual(TT.parseTodosCsv('title,status,description,notes\n'), []);
+  assert.deepEqual(TT.parseTodosCsv('title,status,description,notes'), []);
+});
+
+test('parseTodosCsv forces archived items to Done', () => {
+  const parsed = TT.parseTodosCsv(
+    'title,status,description,notes\n' +
+      'Archived,To Do,Was finished,Archived note\n' +
+      'No status,,Missing status field,\n',
+    { archived: true, sourceName: 'archived_todos.csv' },
+  );
+  assert.deepEqual(parsed, [
+    { title: 'Archived', status: 'Done', description: 'Was finished', notes: 'Archived note' },
+    { title: 'No status', status: 'Done', description: 'Missing status field', notes: '' },
+  ]);
+});
+
+test('parseTodosCsv rejects malformed files with helpful messages', () => {
+  const name = 'current_todos.csv';
+  const header = 'title,status,description,notes\n';
+  assert.throws(
+    () => TT.parseTodosCsv('', { sourceName: name }),
+    /current_todos\.csv must start with the header row: title,status,description,notes\./,
+  );
+  assert.throws(
+    () => TT.parseTodosCsv('title,status\n', { sourceName: name }),
+    /must start with the header row/,
+  );
+  assert.throws(
+    () => TT.parseTodosCsv('title,status,description,notes,extra\n', { sourceName: name }),
+    /must start with the header row/,
+  );
+  assert.throws(
+    () => TT.parseTodosCsv(`${header}A,To Do,B\n`, { sourceName: name }),
+    /current_todos\.csv: item 1 must have 4 columns\./,
+  );
+  assert.throws(
+    () => TT.parseTodosCsv(`${header}A,Nope,B,\n`, { sourceName: name }),
+    /item 1 has an invalid status/,
+  );
+  assert.throws(
+    () => TT.parseTodosCsv(`${header},To Do,B,\n`, { sourceName: name }),
+    /item 1 needs a non-empty title/,
+  );
+  assert.throws(
+    () => TT.parseTodosCsv(`${header}A,To Do,,\n`, { sourceName: name }),
+    /item 1 needs a non-empty description/,
+  );
+  assert.throws(
+    () => TT.parseTodosCsv(`${header}${'x'.repeat(201)},To Do,B,\n`, { sourceName: name }),
+    /title must be 200 characters or fewer/,
+  );
+  assert.throws(
+    () => TT.parseTodosCsv(`${header}A,To Do,${'y'.repeat(5001)},\n`, { sourceName: name }),
+    /description must be 5000 characters or fewer/,
+  );
+  assert.throws(
+    () => TT.parseTodosCsv(`${header}A,To Do,B,${'n'.repeat(10001)}\n`, { sourceName: name }),
+    /notes must be 10000 characters or fewer/,
+  );
+  assert.throws(
+    () => TT.parseTodosCsv(`${header}"A"x,To Do,B,\n`, { sourceName: name }),
+    /current_todos\.csv does not contain valid CSV\./,
+  );
+  assert.throws(
+    () => TT.parseTodosCsv(`${header}"Unclosed,To Do,B,\n`, { sourceName: name }),
+    /current_todos\.csv does not contain valid CSV\./,
+  );
+});
+
+test('parseTodos dispatches JSON and CSV formats', () => {
+  const json = JSON.stringify([
+    { title: 'Json', status: 'To Do', description: 'From JSON', notes: '' },
+  ]);
+  const csv = 'title,status,description,notes\nCsv,To Do,From CSV,\n';
+  assert.deepEqual(TT.parseTodos(json, { format: 'json' }), [
+    { title: 'Json', status: 'To Do', description: 'From JSON', notes: '' },
+  ]);
+  assert.deepEqual(TT.parseTodos(csv, { format: 'csv' }), [
+    { title: 'Csv', status: 'To Do', description: 'From CSV', notes: '' },
+  ]);
+  assert.throws(() => TT.parseTodos(csv, { format: 'xml' }), /Unsupported import format/);
+});
+
 test('importTargetForFile recognizes current and archived file names', () => {
   assert.equal(TT.importTargetForFile('current_todos.json'), 'current');
   assert.equal(TT.importTargetForFile('archived_todos.json'), 'archived');
   assert.equal(TT.importTargetForFile('current_todos (1).json'), 'current');
   assert.equal(TT.importTargetForFile('archived_todos-2.json'), 'archived');
   assert.equal(TT.importTargetForFile('CURRENT_TODOS.JSON'), 'current');
+  assert.equal(TT.importTargetForFile('current_todos.csv'), 'current');
+  assert.equal(TT.importTargetForFile('archived_todos.csv'), 'archived');
+  assert.equal(TT.importTargetForFile('current_todos (1).csv'), 'current');
+  assert.equal(TT.importTargetForFile('archived_todos-2.csv'), 'archived');
+  assert.equal(TT.importTargetForFile('ARCHIVED_TODOS.CSV'), 'archived');
+  assert.equal(TT.importTargetForFile('current_todos.csv', 'csv'), 'current');
+  assert.equal(TT.importTargetForFile('current_todos.csv', 'json'), null);
+  assert.equal(TT.importTargetForFile('current_todos.json', 'csv'), null);
   assert.equal(TT.importTargetForFile('notes.json'), null);
   assert.equal(TT.importTargetForFile('my_current_todos.json'), null);
   assert.equal(TT.importTargetForFile('current_todos.txt'), null);
+  assert.equal(TT.importTargetForFile('current_todos.csv', 'xml'), null);
   assert.equal(TT.importTargetForFile(''), null);
   assert.equal(TT.importTargetForFile(undefined), null);
 });

@@ -43,7 +43,11 @@ test('index.html loads the app with classic scripts so it works from file://', (
     for (const name of [
       'STATUSES',
       'validateDraft',
+      'serializeTodosCsv',
       'parseTodosJson',
+      'parseTodosCsv',
+      'parseTodos',
+      'importTargetForFile',
       'TodoStore',
       'icons',
       'createToaster',
