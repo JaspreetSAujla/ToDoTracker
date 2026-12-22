@@ -17,11 +17,12 @@
   }
 
   /** Trim and validate a ToDo form draft. Returns field errors when invalid. */
-  function validateDraft({ title, description, status }, { includeStatus = true } = {}) {
+  function validateDraft({ title, description, notes, status }, { includeStatus = true } = {}) {
     const { LIMITS, STATUSES } = TT;
     const errors = {};
     const cleanTitle = typeof title === 'string' ? title.trim() : '';
     const cleanDescription = typeof description === 'string' ? description.trim() : '';
+    const cleanNotes = typeof notes === 'string' ? notes.trim() : '';
 
     if (!cleanTitle) {
       errors.title = 'Title is required.';
@@ -35,6 +36,10 @@
       errors.description = `Description must be ${LIMITS.description} characters or fewer.`;
     }
 
+    if (cleanNotes.length > LIMITS.notes) {
+      errors.notes = `Notes must be ${LIMITS.notes} characters or fewer.`;
+    }
+
     if (includeStatus && !STATUSES.includes(status)) {
       errors.status = `Status must be one of: ${STATUSES.join(', ')}.`;
     }
@@ -45,6 +50,7 @@
       values: {
         title: cleanTitle,
         description: cleanDescription,
+        notes: cleanNotes,
         status,
       },
     };

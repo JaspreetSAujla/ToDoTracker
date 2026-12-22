@@ -8,7 +8,7 @@ test('statuses and limits match the spec', () => {
   assert.deepEqual([...TT.STATUSES], ['To Do', 'In Progress', 'In Review', 'Done']);
   assert.equal(TT.DEFAULT_STATUS, 'To Do');
   assert.equal(TT.DONE_STATUS, 'Done');
-  assert.deepEqual({ ...TT.LIMITS }, { title: 200, description: 5000 });
+  assert.deepEqual({ ...TT.LIMITS }, { title: 200, description: 5000, notes: 10000 });
   assert.equal(TT.statusSlug('To Do'), 'todo');
   assert.equal(TT.statusSlug('In Progress'), 'progress');
   assert.equal(TT.statusSlug('In Review'), 'review');
@@ -18,18 +18,33 @@ test('statuses and limits match the spec', () => {
 
 test('validateDraft trims values and reports field errors', () => {
   assert.deepEqual(
-    TT.validateDraft({ title: '  Task ', description: ' Details ', status: 'To Do' }),
+    TT.validateDraft({
+      title: '  Task ',
+      description: ' Details ',
+      notes: '  Note  ',
+      status: 'To Do',
+    }),
     {
       valid: true,
       errors: {},
-      values: { title: 'Task', description: 'Details', status: 'To Do' },
+      values: { title: 'Task', description: 'Details', notes: 'Note', status: 'To Do' },
     },
   );
 
-  const blank = TT.validateDraft({ title: '  ', description: '', status: 'To Do' });
+  const withoutNotes = TT.validateDraft({ title: 'x', description: 'y', status: 'To Do' });
+  assert.equal(withoutNotes.valid, true);
+  assert.equal(withoutNotes.values.notes, '');
+
+  const blank = TT.validateDraft({
+    title: '  ',
+    description: '',
+    notes: '  ',
+    status: 'To Do',
+  });
   assert.equal(blank.valid, false);
   assert.equal(blank.errors.title, 'Title is required.');
   assert.equal(blank.errors.description, 'Description is required.');
+  assert.equal(blank.errors.notes, undefined);
 
   const badStatus = TT.validateDraft({ title: 'x', description: 'y', status: 'Nope' });
   assert.match(badStatus.errors.status, /Status must be one of/);
@@ -50,6 +65,14 @@ test('validateDraft trims values and reports field errors', () => {
     status: 'To Do',
   });
   assert.match(longDescription.errors.description, /5000 characters/);
+
+  const longNotes = TT.validateDraft({
+    title: 'x',
+    description: 'y',
+    notes: 'z'.repeat(10001),
+    status: 'To Do',
+  });
+  assert.match(longNotes.errors.notes, /10000 characters/);
 });
 
 test('escapeHtml escapes markup characters', () => {
@@ -63,10 +86,10 @@ test('escapeHtml escapes markup characters', () => {
 
 test('grouping keeps original array indexes and counts every status', () => {
   const todos = [
-    { title: 'A', status: 'To Do', description: 'a' },
-    { title: 'B', status: 'Done', description: 'b' },
-    { title: 'C', status: 'To Do', description: 'c' },
-    { title: 'D', status: 'Mystery', description: 'd' },
+    { title: 'A', status: 'To Do', description: 'a', notes: '' },
+    { title: 'B', status: 'Done', description: 'b', notes: '' },
+    { title: 'C', status: 'To Do', description: 'c', notes: '' },
+    { title: 'D', status: 'Mystery', description: 'd', notes: '' },
   ];
   const groups = TT.groupByStatus(todos);
   assert.deepEqual(

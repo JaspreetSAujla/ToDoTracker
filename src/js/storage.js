@@ -21,10 +21,15 @@
   }
 
   function pickTodo(todo) {
-    return { title: todo.title, status: todo.status, description: todo.description };
+    return {
+      title: todo.title,
+      status: todo.status,
+      description: todo.description,
+      notes: todo.notes,
+    };
   }
 
-  /** Keep stored data resilient: always emit objects with the three fields only. */
+  /** Keep stored data resilient: always emit objects with the four fields only. */
   function normalizeStoredTodo(entry, { forceStatus } = {}) {
     const { STATUSES, DEFAULT_STATUS } = TT;
     const source = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry : {};
@@ -35,6 +40,7 @@
       status,
       description:
         typeof source.description === 'string' ? source.description : String(source.description ?? ''),
+      notes: typeof source.notes === 'string' ? source.notes : String(source.notes ?? ''),
     };
   }
 
@@ -45,7 +51,7 @@
       .map((entry) => normalizeStoredTodo(entry, options));
   }
 
-  /** Build the exact three-field snapshot persisted in browser storage. */
+  /** Build the exact four-field snapshot persisted in browser storage. */
   function snapshotForStorage(state) {
     return {
       todos: (state?.todos ?? []).map((todo) => pickTodo(normalizeStoredTodo(todo))),
@@ -84,7 +90,9 @@
     return parsed.map((entry, index) => {
       const item = `item ${index + 1}`;
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-        throw new Error(`${sourceName}: ${item} must be an object with title, status, and description.`);
+        throw new Error(
+          `${sourceName}: ${item} must be an object with title, status, description, and notes.`,
+        );
       }
 
       const title = typeof entry.title === 'string' ? entry.title.trim() : '';
@@ -105,6 +113,18 @@
         );
       }
 
+      if (typeof entry.notes !== 'string') {
+        throw new Error(
+          `${sourceName}: ${item} must include a notes string (use an empty string for no notes).`,
+        );
+      }
+      const notes = entry.notes.trim();
+      if (notes.length > LIMITS.notes) {
+        throw new Error(
+          `${sourceName}: ${item} notes must be ${LIMITS.notes} characters or fewer.`,
+        );
+      }
+
       let status;
       if (archived) {
         // Everything in the archive is treated as Done.
@@ -118,7 +138,7 @@
         status = entry.status;
       }
 
-      return { title, status, description };
+      return { title, status, description, notes };
     });
   }
 

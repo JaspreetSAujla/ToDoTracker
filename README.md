@@ -18,8 +18,8 @@ Browsers do not let a local HTML file write to disk silently, so the files in `.
 - **Table View** with four status columns: To Do, In Progress, In Review, Done
 - **Drag and drop** a card to another column to move it and update its status
 - **List View** tab showing the same ToDos grouped under the same four status headings
-- **New ToDo** opens a pop-up with required Title and Description; new ToDos start in To Do
-- **Click a card or list row** to open it in a pop-up where Title, Description, and Status are all editable
+- **New ToDo** opens a pop-up with required Title and Description and optional Notes; new ToDos start in To Do
+- **Click a card or list row** to open it in a pop-up where Title, Description, Notes, and Status are all editable
 - **Done ToDos can be archived or deleted** from the pop-up
 - **Archived tab** listing archived ToDos, with Restore (back to Done) and Delete actions
 - **Import / Export** dialog for backing up and loading `current_todos.json` and `archived_todos.json`
@@ -27,7 +27,7 @@ Browsers do not let a local HTML file write to disk silently, so the files in `.
 
 ## Data
 
-Every ToDo has exactly three fields: `title`, `status`, and `description`.
+Every ToDo has exactly four fields: `title`, `status`, `description`, and `notes`. `notes` may be an empty string; exported files always include it, and imported files must include all four fields. Field limits are 200 characters for `title`, 5000 for `description`, and 10000 for `notes`.
 
 | File | Contents |
 | --- | --- |
@@ -69,4 +69,4 @@ node --test
 # or: npm test
 ```
 
-The suite covers draft validation, JSON export/import parsing, localStorage persistence and fallbacks, store mutations and archive rules, atomic imports, and that every script referenced by `index.html` loads in order.
+The suite covers draft validation (including optional Notes), JSON export/import parsing and required Notes validation, localStorage persistence and fallbacks, store mutations and archive rules, atomic imports, and that every script referenced by `index.html` loads in order.
