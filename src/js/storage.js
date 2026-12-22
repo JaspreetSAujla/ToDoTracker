@@ -6,13 +6,28 @@
   /** Single localStorage key holding both lists, so every save is atomic. */
   const STORAGE_KEY = 'todoTracker.state.v1';
   const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+  const CSV_FIELDS = Object.freeze(['title', 'status', 'description', 'notes']);
   const EXPORT_FILE_NAMES = Object.freeze({
-    current: 'current_todos.json',
-    archived: 'archived_todos.json',
+    json: Object.freeze({
+      current: 'current_todos.json',
+      archived: 'archived_todos.json',
+    }),
+    csv: Object.freeze({
+      current: 'current_todos.csv',
+      archived: 'archived_todos.csv',
+    }),
   });
 
-  const CURRENT_FILE_PATTERN = /^current_todos(?:[\s(._-].*)?\.json$/i;
-  const ARCHIVED_FILE_PATTERN = /^archived_todos(?:[\s(._-].*)?\.json$/i;
+  const IMPORT_FILE_PATTERNS = Object.freeze({
+    json: Object.freeze({
+      current: /^current_todos(?:[\s(._-].*)?\.json$/i,
+      archived: /^archived_todos(?:[\s(._-].*)?\.json$/i,
+    }),
+    csv: Object.freeze({
+      current: /^current_todos(?:[\s(._-].*)?\.csv$/i,
+      archived: /^archived_todos(?:[\s(._-].*)?\.csv$/i,
+    }),
+  });
 
   function codedError(message, code) {
     const error = new Error(message);
@@ -61,7 +76,7 @@
     };
   }
 
-  /** Serialize ToDos exactly as they are stored in the export files. */
+  /** Serialize ToDos exactly as they are stored in the JSON export files. */
   function serializeTodos(todos) {
     const clean = Array.isArray(todos)
       ? todos.map((todo) => pickTodo(normalizeStoredTodo(todo)))
@@ -69,25 +84,120 @@
     return `${JSON.stringify(clean, null, 2)}\n`;
   }
 
+  function escapeCsvField(value) {
+    const text = String(value ?? '');
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }
+
+  /** Serialize ToDos as RFC 4180 CSV with the four-field header row. */
+  function serializeTodosCsv(todos) {
+    const clean = Array.isArray(todos)
+      ? todos.map((todo) => pickTodo(normalizeStoredTodo(todo)))
+      : [];
+    const rows = [CSV_FIELDS.join(',')];
+    for (const todo of clean) {
+      rows.push(CSV_FIELDS.map((field) => escapeCsvField(todo[field])).join(','));
+    }
+    return `${rows.join('\n')}\n`;
+  }
+
+  /** Parse CSV text into rows of string fields, honoring quotes and newlines. */
+  function parseCsvRows(text, sourceName) {
+    const input = String(text ?? '').replace(/^\uFEFF/, '');
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+    let quoteClosed = false;
+    let fieldStarted = false;
+    let index = 0;
+    const invalid = () => new Error(`${sourceName} does not contain valid CSV.`);
+
+    const finishField = () => {
+      row.push(field);
+      field = '';
+      fieldStarted = false;
+      quoteClosed = false;
+    };
+
+    const finishRow = () => {
+      finishField();
+      rows.push(row);
+      row = [];
+    };
+
+    while (index < input.length) {
+      const char = input[index];
+
+      if (inQuotes) {
+        if (char === '"') {
+          if (input[index + 1] === '"') {
+            field += '"';
+            index += 2;
+            continue;
+          }
+          inQuotes = false;
+          quoteClosed = true;
+          index += 1;
+          continue;
+        }
+        field += char;
+        index += 1;
+        continue;
+      }
+
+      if (quoteClosed) {
+        if (char === ',') {
+          finishField();
+          index += 1;
+          continue;
+        }
+        if (char === '\r' || char === '\n') {
+          if (char === '\r' && input[index + 1] === '\n') index += 2;
+          else index += 1;
+          finishRow();
+          continue;
+        }
+        throw invalid();
+      }
+
+      if (char === '"') {
+        if (fieldStarted || field !== '') throw invalid();
+        inQuotes = true;
+        fieldStarted = true;
+        index += 1;
+        continue;
+      }
+      if (char === ',') {
+        finishField();
+        index += 1;
+        continue;
+      }
+      if (char === '\r' || char === '\n') {
+        if (char === '\r' && input[index + 1] === '\n') index += 2;
+        else index += 1;
+        finishRow();
+        continue;
+      }
+
+      field += char;
+      fieldStarted = true;
+      index += 1;
+    }
+
+    if (inQuotes) throw invalid();
+    if (field !== '' || quoteClosed || row.length > 0) finishRow();
+    return rows;
+  }
+
   /**
-   * Validate and normalize the contents of an imported current_todos.json or
-   * archived_todos.json file. Throws a user-facing Error when invalid.
+   * Validate and normalize parsed ToDo entries. Shared by JSON and CSV import
+   * so both formats enforce the same data model and errors.
    */
-  function parseTodosJson(text, { archived = false, sourceName = 'The file' } = {}) {
+  function validateTodoEntries(entries, { archived = false, sourceName = 'The file' } = {}) {
     const { STATUSES, DONE_STATUS, LIMITS } = TT;
 
-    let parsed;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw new Error(`${sourceName} does not contain valid JSON.`);
-    }
-
-    if (!Array.isArray(parsed)) {
-      throw new Error(`${sourceName} must contain a JSON array of ToDos.`);
-    }
-
-    return parsed.map((entry, index) => {
+    return entries.map((entry, index) => {
       const item = `item ${index + 1}`;
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
         throw new Error(
@@ -142,11 +252,98 @@
     });
   }
 
-  /** Which list a selected import file should replace, based on its file name. */
-  function importTargetForFile(fileName) {
+  /**
+   * Validate and normalize the contents of an imported current_todos.json or
+   * archived_todos.json file. Throws a user-facing Error when invalid.
+   */
+  function parseTodosJson(text, options = {}) {
+    const { sourceName = 'The file' } = options;
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error(`${sourceName} does not contain valid JSON.`);
+    }
+
+    if (!Array.isArray(parsed)) {
+      throw new Error(`${sourceName} must contain a JSON array of ToDos.`);
+    }
+
+    return validateTodoEntries(parsed, options);
+  }
+
+  /**
+   * Validate and normalize an imported current_todos.csv or archived_todos.csv
+   * file. The header row must contain title, status, description, and notes in
+   * any order; each remaining row is one ToDo.
+   */
+  function parseTodosCsv(text, options = {}) {
+    const { sourceName = 'The file' } = options;
+    const headerHelp = `must start with the header row: ${CSV_FIELDS.join(',')}`;
+    const rows = parseCsvRows(text, sourceName);
+    if (rows.length === 0) {
+      throw new Error(`${sourceName} ${headerHelp}.`);
+    }
+
+    const header = rows[0];
+    const headerIsValid =
+      header.length === CSV_FIELDS.length && CSV_FIELDS.every((field) => header.includes(field));
+    if (!headerIsValid) {
+      throw new Error(`${sourceName} ${headerHelp}.`);
+    }
+
+    const columnFor = Object.fromEntries(
+      CSV_FIELDS.map((field) => [field, header.indexOf(field)]),
+    );
+    const entries = [];
+    let itemNumber = 0;
+    for (let rowIndex = 1; rowIndex < rows.length; rowIndex += 1) {
+      const row = rows[rowIndex];
+      if (row.length === 1 && row[0] === '') continue;
+      itemNumber += 1;
+      if (row.length !== header.length) {
+        throw new Error(`${sourceName}: item ${itemNumber} must have ${header.length} columns.`);
+      }
+      entries.push({
+        title: row[columnFor.title],
+        status: row[columnFor.status],
+        description: row[columnFor.description],
+        notes: row[columnFor.notes],
+      });
+    }
+
+    return validateTodoEntries(entries, options);
+  }
+
+  /** Parse imported ToDos using the selected file format. */
+  function parseTodos(text, { format = 'json', ...options } = {}) {
+    const normalized = String(format ?? 'json').toLowerCase();
+    if (normalized === 'csv') return parseTodosCsv(text, options);
+    if (normalized === 'json') return parseTodosJson(text, options);
+    throw new Error(`Unsupported import format: ${format}.`);
+  }
+
+  /**
+   * Which list a selected import file should replace, based on its file name.
+   * When a format is supplied, only files with that extension match.
+   */
+  function importTargetForFile(fileName, format) {
     const name = String(fileName ?? '').trim();
-    if (CURRENT_FILE_PATTERN.test(name)) return 'current';
-    if (ARCHIVED_FILE_PATTERN.test(name)) return 'archived';
+    if (!name) return null;
+    let formats;
+    if (format === undefined || format === null) {
+      formats = ['json', 'csv'];
+    } else if (Object.prototype.hasOwnProperty.call(IMPORT_FILE_PATTERNS, format)) {
+      formats = [format];
+    } else {
+      return null;
+    }
+
+    for (const candidate of formats) {
+      const patterns = IMPORT_FILE_PATTERNS[candidate];
+      if (patterns.current.test(name)) return 'current';
+      if (patterns.archived.test(name)) return 'archived';
+    }
     return null;
   }
 
@@ -257,9 +454,13 @@
     STORAGE_KEY,
     MAX_IMPORT_BYTES,
     EXPORT_FILE_NAMES,
+    CSV_FIELDS,
     normalizeStoredList,
     serializeTodos,
+    serializeTodosCsv,
     parseTodosJson,
+    parseTodosCsv,
+    parseTodos,
     importTargetForFile,
     createLocalStorageAdapter,
     createMemoryAdapter,

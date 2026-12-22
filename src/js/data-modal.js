@@ -3,9 +3,28 @@
 
   const TT = (global.TodoTracker = global.TodoTracker || {});
 
-  /** Trigger a browser download for a JSON text file. */
-  function downloadTextFile(filename, text) {
-    const blob = new Blob([text], { type: 'application/json' });
+  const IMPORT_FORMATS = Object.freeze({
+    json: Object.freeze({
+      label: 'JSON',
+      ext: 'json',
+      accept: '.json,application/json',
+      mime: 'application/json',
+    }),
+    csv: Object.freeze({
+      label: 'CSV',
+      ext: 'csv',
+      accept: '.csv,text/csv',
+      mime: 'text/csv;charset=utf-8',
+    }),
+  });
+
+  function formatInfo(format) {
+    return IMPORT_FORMATS[format] ?? IMPORT_FORMATS.json;
+  }
+
+  /** Trigger a browser download for a text file. */
+  function downloadTextFile(filename, text, mimeType = 'application/json') {
+    const blob = new Blob([text], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -16,6 +35,64 @@
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  function buildExportCard({ target, title }) {
+    const { icons } = TT;
+    const jsonName = TT.EXPORT_FILE_NAMES.json[target];
+    const csvName = TT.EXPORT_FILE_NAMES.csv[target];
+    const menuId = `export-${target}-menu`;
+    const action = `export-${target}`;
+    return `
+      <div class="data-card">
+        <div class="data-card-text">
+          <p class="data-card-title">${title}</p>
+          <p class="data-card-meta">
+            <code>${jsonName}</code> or <code>${csvName}</code> · <span data-count="${target}">0 ToDos</span>
+          </p>
+        </div>
+        <div class="dropdown" data-dropdown>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm dropdown-toggle"
+            data-dropdown-toggle
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="${menuId}"
+          >
+            ${icons.download}<span>Export</span>${icons.chevronDown}
+          </button>
+          <div
+            class="dropdown-menu"
+            id="${menuId}"
+            role="menu"
+            aria-label="Export ${title} as"
+            data-dropdown-menu
+            hidden
+          >
+            <button
+              type="button"
+              class="dropdown-item"
+              role="menuitem"
+              data-data-action="${action}"
+              data-format="json"
+            >
+              <span class="dropdown-item-title">JSON</span>
+              <span class="dropdown-item-hint">${jsonName}</span>
+            </button>
+            <button
+              type="button"
+              class="dropdown-item"
+              role="menuitem"
+              data-data-action="${action}"
+              data-format="csv"
+            >
+              <span class="dropdown-item-title">CSV</span>
+              <span class="dropdown-item-hint">${csvName}</span>
+            </button>
+          </div>
+        </div>
+      </div>`;
   }
 
   function buildMarkup() {
@@ -42,37 +119,17 @@
           <div class="data-modal-body">
             <p class="data-intro">
               Your ToDos are saved automatically in this browser on this device. Export them to keep
-              backups as JSON files for <code>./toDos/</code>, or import files to bring them into this browser.
+              backups as JSON or CSV files for <code>./toDos/</code>, or import files to bring them into this browser.
             </p>
 
             <section class="data-section" aria-labelledby="data-export-title">
               <div class="data-section-head">
                 <h3 id="data-export-title">Export</h3>
-                <p class="data-hint">Downloads a JSON file in the same format the app imports.</p>
+                <p class="data-hint">Pick JSON or CSV in the dropdown. Both use the same ToDo format the app imports.</p>
               </div>
               <div class="data-export-list">
-                <div class="data-card">
-                  <div class="data-card-text">
-                    <p class="data-card-title">Current ToDos</p>
-                    <p class="data-card-meta">
-                      <code>current_todos.json</code> · <span data-count="current">0 ToDos</span>
-                    </p>
-                  </div>
-                  <button type="button" class="btn btn-secondary btn-sm" data-data-action="export-current">
-                    ${icons.download}<span>Export</span>
-                  </button>
-                </div>
-                <div class="data-card">
-                  <div class="data-card-text">
-                    <p class="data-card-title">Archived ToDos</p>
-                    <p class="data-card-meta">
-                      <code>archived_todos.json</code> · <span data-count="archived">0 ToDos</span>
-                    </p>
-                  </div>
-                  <button type="button" class="btn btn-secondary btn-sm" data-data-action="export-archived">
-                    ${icons.download}<span>Export</span>
-                  </button>
-                </div>
+                ${buildExportCard({ target: 'current', title: 'Current ToDos' })}
+                ${buildExportCard({ target: 'archived', title: 'Archived ToDos' })}
               </div>
             </section>
 
@@ -80,23 +137,63 @@
               <div class="data-section-head">
                 <h3 id="data-import-title">Import</h3>
                 <p class="data-hint">
-                  Choose <code>current_todos.json</code> and/or <code>archived_todos.json</code>.
-                  Importing replaces the matching list currently in this browser.
+                  Pick JSON or CSV in the dropdown, then select <code>current_todos</code> and/or
+                  <code>archived_todos</code>. Importing replaces the matching list currently in this browser.
                 </p>
               </div>
               <div class="import-control">
+                <div class="dropdown" data-dropdown="import">
+                  <button
+                    type="button"
+                    class="btn btn-secondary dropdown-toggle"
+                    data-import-toggle
+                    data-dropdown-toggle
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-controls="data-import-menu"
+                  >
+                    ${icons.upload}<span>Import</span>${icons.chevronDown}
+                  </button>
+                  <div
+                    class="dropdown-menu"
+                    id="data-import-menu"
+                    role="menu"
+                    aria-label="Import file format"
+                    data-dropdown-menu
+                    hidden
+                  >
+                    <button
+                      type="button"
+                      class="dropdown-item"
+                      role="menuitem"
+                      data-data-action="import-format"
+                      data-format="json"
+                    >
+                      <span class="dropdown-item-title">JSON files</span>
+                      <span class="dropdown-item-hint">.json</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="dropdown-item"
+                      role="menuitem"
+                      data-data-action="import-format"
+                      data-format="csv"
+                    >
+                      <span class="dropdown-item-title">CSV files</span>
+                      <span class="dropdown-item-hint">.csv</span>
+                    </button>
+                  </div>
+                </div>
                 <input
                   type="file"
                   id="data-import-input"
                   class="file-input"
                   accept=".json,application/json"
                   multiple
+                  aria-label="Choose files to import"
                   aria-describedby="data-import-help"
                 />
-                <label for="data-import-input" class="btn btn-secondary">
-                  ${icons.upload}<span>Choose JSON files</span>
-                </label>
-                <span class="data-hint" id="data-import-help">Select one or both files.</span>
+                <span class="data-hint" id="data-import-help">Select one or both JSON or CSV files.</span>
               </div>
               <p class="form-error" data-import-error role="alert" hidden></p>
               <div class="import-review" data-import-review hidden>
@@ -116,9 +213,9 @@
   }
 
   /**
-   * Import/Export dialog. Exports the current state as current_todos.json and
-   * archived_todos.json, and imports validated JSON files with a confirmation
-   * step before replacing anything.
+   * Import/Export dialog. Exports the current state as current_todos and
+   * archived_todos files in JSON or CSV, and imports validated files with a
+   * confirmation step before replacing anything.
    */
   class DataModal {
     #root;
@@ -128,6 +225,7 @@
     #session = 0;
     #lastFocused = null;
     #pending = null;
+    #importFormat = 'json';
 
     constructor({ root, getState, onImport, notify }) {
       this.#root = root;
@@ -136,7 +234,15 @@
         onImport,
         notify: notify ?? (() => {}),
       };
-      this.#trap = new TT.FocusTrap({ onEscape: () => this.close() });
+      this.#trap = new TT.FocusTrap({
+        onEscape: () => {
+          if (this.#hasOpenMenu()) {
+            this.#closeMenus({ restoreFocus: true });
+            return;
+          }
+          this.close();
+        },
+      });
     }
 
     get isOpen() {
@@ -149,6 +255,7 @@
       this.#isOpen = true;
       this.#session += 1;
       this.#pending = null;
+      this.#importFormat = 'json';
       this.#root.innerHTML = buildMarkup();
 
       const modal = this.#root.querySelector('.data-modal');
@@ -157,6 +264,8 @@
 
       input.addEventListener('change', () => this.#handleFilesSelected());
       modal.addEventListener('click', (event) => this.#handleClick(event));
+      modal.addEventListener('keydown', (event) => this.#handleKeydown(event));
+      modal.addEventListener('focusout', (event) => this.#handleFocusOut(event));
       overlay.addEventListener('mousedown', (event) => {
         if (event.button === 0 && event.target === overlay) this.close();
       });
@@ -172,6 +281,7 @@
       this.#session += 1;
       this.#isOpen = false;
       this.#pending = null;
+      this.#importFormat = 'json';
       this.#trap.detach();
       document.body.classList.remove('modal-open');
       this.#root.innerHTML = '';
@@ -183,13 +293,117 @@
       }
     }
 
+    #hasOpenMenu() {
+      return Boolean(this.#root.querySelector('[data-dropdown-menu]:not([hidden])'));
+    }
+
+    #closeMenus({ restoreFocus = false } = {}) {
+      let focusTarget = null;
+      for (const dropdown of this.#root.querySelectorAll('[data-dropdown]')) {
+        const menu = dropdown.querySelector('[data-dropdown-menu]');
+        const toggle = dropdown.querySelector('[data-dropdown-toggle]');
+        if (!menu || menu.hidden) continue;
+        const hadFocus = menu.contains(document.activeElement);
+        menu.hidden = true;
+        dropdown.classList.remove('is-open');
+        toggle?.setAttribute('aria-expanded', 'false');
+        if (restoreFocus && hadFocus) focusTarget = toggle;
+      }
+      if (focusTarget && typeof focusTarget.focus === 'function') {
+        focusTarget.focus({ preventScroll: true });
+      }
+    }
+
+    #toggleMenu(toggle) {
+      const dropdown = toggle.closest('[data-dropdown]');
+      const menu = dropdown?.querySelector('[data-dropdown-menu]');
+      if (!menu) return;
+      const willOpen = menu.hidden;
+      this.#closeMenus();
+      if (!willOpen) return;
+      menu.hidden = false;
+      dropdown.classList.add('is-open');
+      toggle.setAttribute('aria-expanded', 'true');
+      menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+    }
+
+    #handleFocusOut(event) {
+      const dropdown = event.target.closest?.('[data-dropdown]');
+      if (!dropdown) return;
+      const next = event.relatedTarget;
+      if (!next || dropdown.contains(next)) return;
+      this.#closeMenus();
+    }
+
+    #handleKeydown(event) {
+      const toggle = event.target.closest?.('[data-dropdown-toggle]');
+      const menu = event.target.closest?.('[data-dropdown-menu]');
+      if (!toggle && !menu) return;
+
+      if (toggle && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        event.preventDefault();
+        const dropdown = toggle.closest('[data-dropdown]');
+        const dropdownMenu = dropdown?.querySelector('[data-dropdown-menu]');
+        if (dropdownMenu?.hidden) {
+          this.#toggleMenu(toggle);
+          return;
+        }
+        const items = [...(dropdownMenu?.querySelectorAll('[role="menuitem"]') ?? [])];
+        if (items.length === 0) return;
+        (event.key === 'ArrowDown' ? items[0] : items[items.length - 1]).focus();
+        return;
+      }
+
+      if (!menu) return;
+      const items = [...menu.querySelectorAll('[role="menuitem"]')];
+      if (items.length === 0) return;
+      const currentIndex = items.indexOf(document.activeElement);
+      let nextIndex = null;
+      if (event.key === 'ArrowDown') {
+        nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
+      } else if (event.key === 'ArrowUp') {
+        nextIndex = currentIndex < 0 ? items.length - 1 : (currentIndex - 1 + items.length) % items.length;
+      } else if (event.key === 'Home') {
+        nextIndex = 0;
+      } else if (event.key === 'End') {
+        nextIndex = items.length - 1;
+      }
+      if (nextIndex === null) return;
+      event.preventDefault();
+      items[nextIndex].focus({ preventScroll: true });
+    }
+
     #handleClick(event) {
+      const toggle = event.target.closest('[data-dropdown-toggle]');
+      if (toggle) {
+        event.preventDefault();
+        this.#toggleMenu(toggle);
+        return;
+      }
+
       const button = event.target.closest('[data-data-action]');
-      if (!button) return;
+      if (!button) {
+        if (!event.target.closest('[data-dropdown]')) this.#closeMenus();
+        return;
+      }
+
       const action = button.dataset.dataAction;
+      if (action === 'export-current' || action === 'export-archived') {
+        const target = action === 'export-current' ? 'current' : 'archived';
+        const format = button.dataset.format === 'csv' ? 'csv' : 'json';
+        this.#closeMenus({ restoreFocus: true });
+        this.#export(target, format);
+        return;
+      }
+      if (action === 'import-format') {
+        const format = button.dataset.format === 'csv' ? 'csv' : 'json';
+        this.#closeMenus({ restoreFocus: true });
+        this.#chooseImportFormat(format);
+        return;
+      }
+
+      if (!button.closest('[data-dropdown]')) this.#closeMenus();
       if (action === 'close') this.close();
-      else if (action === 'export-current') this.#export('current');
-      else if (action === 'export-archived') this.#export('archived');
       else if (action === 'cancel-import') this.#cancelImport();
       else if (action === 'confirm-import') this.#confirmImport();
     }
@@ -202,11 +416,15 @@
       if (archived) archived.textContent = TT.pluralize(state.archived.length, 'ToDo');
     }
 
-    #export(target) {
+    #export(target, format) {
+      const normalized = IMPORT_FORMATS[format] ? format : 'json';
+      const info = formatInfo(normalized);
       const state = this.#handlers.getState();
       const list = target === 'current' ? state.todos : state.archived;
-      const filename = TT.EXPORT_FILE_NAMES[target];
-      downloadTextFile(filename, TT.serializeTodos(list));
+      const filename = TT.EXPORT_FILE_NAMES[normalized][target];
+      const text =
+        normalized === 'csv' ? TT.serializeTodosCsv(list) : TT.serializeTodos(list);
+      downloadTextFile(filename, text, info.mime);
 
       const message = `Exported ${filename} (${TT.pluralize(list.length, 'ToDo')}).`;
       this.#clearImportError();
@@ -214,8 +432,27 @@
       this.#handlers.notify(message, { tone: 'success' });
     }
 
+    #chooseImportFormat(format) {
+      if (!IMPORT_FORMATS[format]) return;
+      this.#importFormat = format;
+      const info = formatInfo(format);
+      const help = this.#root.querySelector('#data-import-help');
+      if (help) help.textContent = `Select one or both ${info.label} files.`;
+      const input = this.#root.querySelector('#data-import-input');
+      if (!input) return;
+
+      this.#clearImportError();
+      this.#setStatus('');
+      this.#setPending(null);
+      input.accept = info.accept;
+      input.value = '';
+      input.click();
+    }
+
     async #handleFilesSelected() {
       const input = this.#root.querySelector('#data-import-input');
+      const format = IMPORT_FORMATS[this.#importFormat] ? this.#importFormat : 'json';
+      const info = formatInfo(format);
       const files = [...(input?.files ?? [])];
       if (input) input.value = '';
       if (files.length === 0) return;
@@ -227,17 +464,23 @@
 
       try {
         if (files.length > 2) {
-          throw new Error('Choose at most two files: current_todos.json and archived_todos.json.');
+          throw new Error(
+            `Choose at most two files: current_todos.${info.ext} and archived_todos.${info.ext}.`,
+          );
         }
 
         const targets = new Set();
         for (const file of files) {
-          const target = TT.importTargetForFile(file.name);
+          const target = TT.importTargetForFile(file.name, format);
           if (!target) {
-            throw new Error(`“${file.name}” is not a current_todos.json or archived_todos.json file.`);
+            throw new Error(
+              `“${file.name}” is not a current_todos.${info.ext} or archived_todos.${info.ext} file.`,
+            );
           }
           if (targets.has(target)) {
-            throw new Error('Choose only one current_todos.json and one archived_todos.json at a time.');
+            throw new Error(
+              `Choose only one current_todos.${info.ext} and one archived_todos.${info.ext} at a time.`,
+            );
           }
           targets.add(target);
         }
@@ -245,7 +488,7 @@
         const entries = { current: null, archived: null };
         const limitMb = Math.round(TT.MAX_IMPORT_BYTES / (1024 * 1024));
         for (const file of files) {
-          const target = TT.importTargetForFile(file.name);
+          const target = TT.importTargetForFile(file.name, format);
           if (file.size > TT.MAX_IMPORT_BYTES) {
             throw new Error(`“${file.name}” is larger than the ${limitMb} MB import limit.`);
           }
@@ -257,11 +500,12 @@
           }
           if (session !== this.#session) return;
 
-          const parsed = TT.parseTodosJson(text, {
+          const parsed = TT.parseTodos(text, {
+            format,
             archived: target === 'archived',
             sourceName: file.name,
           });
-          entries[target] = { target, name: file.name, text, count: parsed.length };
+          entries[target] = { target, name: file.name, text, format, count: parsed.length };
         }
 
         if (session !== this.#session) return;
@@ -307,7 +551,7 @@
       this.#clearImportError();
       this.#setStatus('');
       this.#setPending(null);
-      this.#root.querySelector('#data-import-input')?.focus({ preventScroll: true });
+      this.#root.querySelector('[data-import-toggle]')?.focus({ preventScroll: true });
     }
 
     #confirmImport() {
@@ -317,7 +561,11 @@
       const entries = {};
       for (const target of ['current', 'archived']) {
         if (pending[target]) {
-          entries[target] = { name: pending[target].name, text: pending[target].text };
+          entries[target] = {
+            name: pending[target].name,
+            text: pending[target].text,
+            format: pending[target].format,
+          };
         }
       }
 

@@ -8,10 +8,10 @@ Open `src/index.html` in a browser (double-click it, or drag it into a browser w
 
 Your ToDos are saved automatically in this browser on this device. Use **Import / Export** in the top-right corner to:
 
-- **Export** your ToDos as `current_todos.json` and `archived_todos.json` (keep them in `./toDos/` as a backup).
-- **Import** either or both files back into the browser — for example on another machine or after clearing browser data. Importing replaces the matching list in the browser after a confirmation step.
+- **Export** your ToDos as `current_todos` and `archived_todos` files in JSON or CSV — choose the format from each Export dropdown (keep them in `./toDos/` as a backup).
+- **Import** either or both files back into the browser as JSON or CSV — choose the format from the Import dropdown first, then select the matching files. Importing replaces the matching list in the browser after a confirmation step.
 
-Browsers do not let a local HTML file write to disk silently, so the files in `./toDos/` are updated through Export rather than automatically. The exported format matches what Import expects.
+Browsers do not let a local HTML file write to disk silently, so the files in `./toDos/` are updated through Export rather than automatically. The exported JSON and CSV formats match what Import expects.
 
 ## Features
 
@@ -22,17 +22,21 @@ Browsers do not let a local HTML file write to disk silently, so the files in `.
 - **Click a card or list row** to open it in a pop-up where Title, Description, Notes, and Status are all editable
 - **Done ToDos can be archived or deleted** from the pop-up
 - **Archived tab** listing archived ToDos, with Restore (back to Done) and Delete actions
-- **Import / Export** dialog for backing up and loading `current_todos.json` and `archived_todos.json`
+- **Import / Export** dialog with JSON and CSV format dropdowns for backing up and loading `current_todos` and `archived_todos`
 - Dark colour scheme by default, keyboard-accessible tabs, focus-trapped modals, and a responsive layout
 
 ## Data
 
 Every ToDo has exactly four fields: `title`, `status`, `description`, and `notes`. `notes` may be an empty string; exported files always include it, and imported files must include all four fields. Field limits are 200 characters for `title`, 5000 for `description`, and 10000 for `notes`.
 
+JSON exports use a pretty-printed array of ToDo objects. CSV exports start with the header row `title,status,description,notes`; fields containing commas, quotes, or newlines are quoted using standard RFC 4180 rules. CSV imports require that header row (columns may appear in any order) and apply the same field validation as JSON. Archived imports are treated as `Done` in both formats.
+
 | File | Contents |
 | --- | --- |
 | `./toDos/current_todos.json` | Exported active ToDos shown on the board |
 | `./toDos/archived_todos.json` | Exported archived ToDos |
+| `./toDos/current_todos.csv` | Exported active ToDos in CSV format |
+| `./toDos/archived_todos.csv` | Exported archived ToDos in CSV format |
 
 Browser storage uses the `todoTracker.state.v1` key in `localStorage` and holds both lists together, so every change is saved atomically. If browser storage is blocked, the app falls back to in-memory storage for that tab and shows a warning. The `toDos/` folder is gitignored.
 
@@ -46,7 +50,7 @@ src/
   js/
     constants.js       Statuses and field limits
     validation.js      Draft validation, grouping, and escaping helpers
-    storage.js         localStorage adapter, JSON import/export parsing, memory fallback
+    storage.js         localStorage adapter, JSON/CSV import/export parsing, memory fallback
     store.js           Observable state with persisted mutations
     icons.js           Inline SVG icons
     toast.js           Toast notifications
@@ -69,4 +73,4 @@ node --test
 # or: npm test
 ```
 
-The suite covers draft validation (including optional Notes), JSON export/import parsing and required Notes validation, localStorage persistence and fallbacks, store mutations and archive rules, atomic imports, and that every script referenced by `index.html` loads in order.
+The suite covers draft validation (including optional Notes), JSON and CSV export/import parsing and required Notes validation, localStorage persistence and fallbacks, store mutations and archive rules, atomic imports, and that every script referenced by `index.html` loads in order.
