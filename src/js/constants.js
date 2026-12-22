@@ -9,6 +9,7 @@
   const LIMITS = Object.freeze({
     title: 200,
     description: 5000,
+    notes: 10000,
   });
   const STATUS_SLUGS = Object.freeze({
     'To Do': 'todo',

@@ -37,11 +37,17 @@
       const values = this.#validate({
         title: input?.title,
         description: input?.description,
+        notes: input?.notes,
         status: DEFAULT_STATUS,
       });
       const todos = [
         ...this.state.todos,
-        { title: values.title, status: DEFAULT_STATUS, description: values.description },
+        {
+          title: values.title,
+          status: DEFAULT_STATUS,
+          description: values.description,
+          notes: values.notes,
+        },
       ];
       this.#persist({ todos, archived: this.state.archived });
     }
@@ -52,12 +58,14 @@
       const values = this.#validate({
         title: patch?.title === undefined ? existing.title : patch.title,
         description: patch?.description === undefined ? existing.description : patch.description,
+        notes: patch?.notes === undefined ? existing.notes : patch.notes,
         status: patch?.status === undefined ? existing.status : patch.status,
       });
       todos[index] = {
         title: values.title,
         status: values.status,
         description: values.description,
+        notes: values.notes,
       };
       this.#persist({ todos, archived: this.state.archived });
     }

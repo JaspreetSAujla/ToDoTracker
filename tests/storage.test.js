@@ -20,37 +20,43 @@ function createFakeStorage(initial = {}) {
   };
 }
 
-test('serializeTodos writes exactly three fields as pretty JSON', () => {
+test('serializeTodos writes exactly four fields as pretty JSON', () => {
   const text = TT.serializeTodos([
-    { title: 'A', status: 'Done', description: 'Details', id: 7, extra: true },
+    { title: 'A', status: 'Done', description: 'Details', notes: 'Note A', id: 7, extra: true },
     { title: 'B', status: 'Unknown', description: 'Other' },
   ]);
   assert.equal(text.endsWith('\n'), true);
   const parsed = JSON.parse(text);
   assert.deepEqual(parsed, [
-    { title: 'A', status: 'Done', description: 'Details' },
-    { title: 'B', status: 'To Do', description: 'Other' },
+    { title: 'A', status: 'Done', description: 'Details', notes: 'Note A' },
+    { title: 'B', status: 'To Do', description: 'Other', notes: '' },
   ]);
   for (const todo of parsed) {
-    assert.deepEqual(Object.keys(todo), ['title', 'status', 'description']);
+    assert.deepEqual(Object.keys(todo), ['title', 'status', 'description', 'notes']);
   }
   assert.deepEqual(JSON.parse(TT.serializeTodos(null)), []);
 });
 
-test('parseTodosJson accepts current ToDos and normalizes to three fields', () => {
+test('parseTodosJson accepts current ToDos and normalizes to four fields', () => {
   const parsed = TT.parseTodosJson(
     JSON.stringify([
-      { title: '  First  ', status: 'In Review', description: '  Details  ', id: 1 },
-      { title: 'Second', status: 'Done', description: 'More' },
+      {
+        title: '  First  ',
+        status: 'In Review',
+        description: '  Details  ',
+        notes: '  Note one  ',
+        id: 1,
+      },
+      { title: 'Second', status: 'Done', description: 'More', notes: '' },
     ]),
     { sourceName: 'current_todos.json' },
   );
   assert.deepEqual(parsed, [
-    { title: 'First', status: 'In Review', description: 'Details' },
-    { title: 'Second', status: 'Done', description: 'More' },
+    { title: 'First', status: 'In Review', description: 'Details', notes: 'Note one' },
+    { title: 'Second', status: 'Done', description: 'More', notes: '' },
   ]);
   for (const todo of parsed) {
-    assert.deepEqual(Object.keys(todo), ['title', 'status', 'description']);
+    assert.deepEqual(Object.keys(todo), ['title', 'status', 'description', 'notes']);
   }
   assert.deepEqual(TT.parseTodosJson('[]'), []);
 });
@@ -58,14 +64,19 @@ test('parseTodosJson accepts current ToDos and normalizes to three fields', () =
 test('parseTodosJson forces archived items to Done', () => {
   const parsed = TT.parseTodosJson(
     JSON.stringify([
-      { title: 'Archived', status: 'To Do', description: 'Was finished' },
-      { title: 'No status', description: 'Missing status field' },
+      {
+        title: 'Archived',
+        status: 'To Do',
+        description: 'Was finished',
+        notes: 'Archived note',
+      },
+      { title: 'No status', description: 'Missing status field', notes: '' },
     ]),
     { archived: true, sourceName: 'archived_todos.json' },
   );
   assert.deepEqual(parsed, [
-    { title: 'Archived', status: 'Done', description: 'Was finished' },
-    { title: 'No status', status: 'Done', description: 'Missing status field' },
+    { title: 'Archived', status: 'Done', description: 'Was finished', notes: 'Archived note' },
+    { title: 'No status', status: 'Done', description: 'Missing status field', notes: '' },
   ]);
 });
 
@@ -84,15 +95,18 @@ test('parseTodosJson rejects malformed files with helpful messages', () => {
     /current_todos\.json: item 1 must be an object/,
   );
   assert.throws(
-    () => TT.parseTodosJson(JSON.stringify([{ title: 'A', description: 'B' }]), { sourceName: name }),
+    () =>
+      TT.parseTodosJson(JSON.stringify([{ title: 'A', description: 'B', notes: '' }]), {
+        sourceName: name,
+      }),
     /item 1 has an invalid status/,
   );
   assert.throws(
     () =>
       TT.parseTodosJson(
         JSON.stringify([
-          { title: 'A', status: 'To Do', description: 'B' },
-          { title: '  ', status: 'To Do', description: 'B' },
+          { title: 'A', status: 'To Do', description: 'B', notes: '' },
+          { title: '  ', status: 'To Do', description: 'B', notes: '' },
         ]),
         { sourceName: name },
       ),
@@ -100,15 +114,32 @@ test('parseTodosJson rejects malformed files with helpful messages', () => {
   );
   assert.throws(
     () =>
-      TT.parseTodosJson(JSON.stringify([{ title: 'A', status: 'To Do', description: '' }]), {
-        sourceName: name,
-      }),
+      TT.parseTodosJson(
+        JSON.stringify([{ title: 'A', status: 'To Do', description: '', notes: '' }]),
+        { sourceName: name },
+      ),
     /item 1 needs a non-empty description/,
   );
   assert.throws(
     () =>
       TT.parseTodosJson(
-        JSON.stringify([{ title: 'x'.repeat(201), status: 'To Do', description: 'B' }]),
+        JSON.stringify([{ title: 'A', status: 'To Do', description: 'B' }]),
+        { sourceName: name },
+      ),
+    /item 1 must include a notes string/,
+  );
+  assert.throws(
+    () =>
+      TT.parseTodosJson(
+        JSON.stringify([{ title: 'A', status: 'To Do', description: 'B', notes: 42 }]),
+        { sourceName: name },
+      ),
+    /item 1 must include a notes string/,
+  );
+  assert.throws(
+    () =>
+      TT.parseTodosJson(
+        JSON.stringify([{ title: 'x'.repeat(201), status: 'To Do', description: 'B', notes: '' }]),
         { sourceName: name },
       ),
     /title must be 200 characters or fewer/,
@@ -116,10 +147,22 @@ test('parseTodosJson rejects malformed files with helpful messages', () => {
   assert.throws(
     () =>
       TT.parseTodosJson(
-        JSON.stringify([{ title: 'A', status: 'To Do', description: 'y'.repeat(5001) }]),
+        JSON.stringify([
+          { title: 'A', status: 'To Do', description: 'y'.repeat(5001), notes: '' },
+        ]),
         { sourceName: name },
       ),
     /description must be 5000 characters or fewer/,
+  );
+  assert.throws(
+    () =>
+      TT.parseTodosJson(
+        JSON.stringify([
+          { title: 'A', status: 'To Do', description: 'B', notes: 'n'.repeat(10001) },
+        ]),
+        { sourceName: name },
+      ),
+    /notes must be 10000 characters or fewer/,
   );
 });
 
@@ -143,18 +186,20 @@ test('localStorage adapter persists and reloads both lists', () => {
   assert.deepEqual(adapter.load(), { todos: [], archived: [] });
 
   adapter.save({
-    todos: [{ title: 'Task', status: 'In Progress', description: 'Details', id: 1 }],
-    archived: [{ title: 'Old', status: 'To Do', description: 'Finished' }],
+    todos: [
+      { title: 'Task', status: 'In Progress', description: 'Details', notes: 'Notes', id: 1 },
+    ],
+    archived: [{ title: 'Old', status: 'To Do', description: 'Finished', notes: 'Old notes' }],
   });
 
   const stored = JSON.parse(storage.map.get(TT.STORAGE_KEY));
   assert.deepEqual(stored, {
-    todos: [{ title: 'Task', status: 'In Progress', description: 'Details' }],
-    archived: [{ title: 'Old', status: 'Done', description: 'Finished' }],
+    todos: [{ title: 'Task', status: 'In Progress', description: 'Details', notes: 'Notes' }],
+    archived: [{ title: 'Old', status: 'Done', description: 'Finished', notes: 'Old notes' }],
   });
   for (const list of [stored.todos, stored.archived]) {
     for (const todo of list) {
-      assert.deepEqual(Object.keys(todo), ['title', 'status', 'description']);
+      assert.deepEqual(Object.keys(todo), ['title', 'status', 'description', 'notes']);
     }
   }
 
@@ -169,7 +214,7 @@ test('localStorage adapter normalizes unexpected stored values on read', () => {
   const storage = createFakeStorage({
     [TT.STORAGE_KEY]: JSON.stringify({
       todos: [
-        { title: 'Legacy', status: 'Unknown', description: 'Old', id: 9 },
+        { title: 'Legacy', status: 'Unknown', description: 'Old', notes: 'Old notes', id: 9 },
         'not an object',
       ],
       archived: [{ title: 'Done', status: 'To Do', description: 'Archived' }],
@@ -177,8 +222,8 @@ test('localStorage adapter normalizes unexpected stored values on read', () => {
   });
   const adapter = TT.createLocalStorageAdapter(storage);
   assert.deepEqual(adapter.load(), {
-    todos: [{ title: 'Legacy', status: 'To Do', description: 'Old' }],
-    archived: [{ title: 'Done', status: 'Done', description: 'Archived' }],
+    todos: [{ title: 'Legacy', status: 'To Do', description: 'Old', notes: 'Old notes' }],
+    archived: [{ title: 'Done', status: 'Done', description: 'Archived', notes: '' }],
   });
 });
 
@@ -231,14 +276,14 @@ test('memory adapter keeps data for the session and isolates snapshots', () => {
   assert.deepEqual(adapter.load(), { todos: [], archived: [] });
 
   adapter.save({
-    todos: [{ title: 'Task', status: 'Done', description: 'Details' }],
+    todos: [{ title: 'Task', status: 'Done', description: 'Details', notes: 'Notes' }],
     archived: [{ title: 'Old', status: 'To Do', description: 'Finished' }],
   });
 
   const loaded = adapter.load();
   assert.deepEqual(loaded, {
-    todos: [{ title: 'Task', status: 'Done', description: 'Details' }],
-    archived: [{ title: 'Old', status: 'Done', description: 'Finished' }],
+    todos: [{ title: 'Task', status: 'Done', description: 'Details', notes: 'Notes' }],
+    archived: [{ title: 'Old', status: 'Done', description: 'Finished', notes: '' }],
   });
 
   loaded.todos[0].title = 'Mutated';
