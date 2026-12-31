@@ -37,10 +37,10 @@
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
-  function buildExportCard({ target, title }) {
+  function buildExportCard({ target, title, fileNames }) {
     const { icons } = TT;
-    const jsonName = TT.EXPORT_FILE_NAMES.json[target];
-    const csvName = TT.EXPORT_FILE_NAMES.csv[target];
+    const jsonName = fileNames.json[target];
+    const csvName = fileNames.csv[target];
     const menuId = `export-${target}-menu`;
     const action = `export-${target}`;
     return `
@@ -97,6 +97,7 @@
 
   function buildMarkup() {
     const { icons } = TT;
+    const fileNames = TT.getExportFileNames();
     return `
       <div class="modal-overlay" data-data-overlay>
         <div
@@ -128,8 +129,8 @@
                 <p class="data-hint">Pick JSON or CSV in the dropdown. Both use the same ToDo format the app imports.</p>
               </div>
               <div class="data-export-list">
-                ${buildExportCard({ target: 'current', title: 'Current ToDos' })}
-                ${buildExportCard({ target: 'archived', title: 'Archived ToDos' })}
+                ${buildExportCard({ target: 'current', title: 'Current ToDos', fileNames })}
+                ${buildExportCard({ target: 'archived', title: 'Archived ToDos', fileNames })}
               </div>
             </section>
 
@@ -138,7 +139,8 @@
                 <h3 id="data-import-title">Import</h3>
                 <p class="data-hint">
                   Pick JSON or CSV in the dropdown, then select <code>current_todos</code> and/or
-                  <code>archived_todos</code>. Importing replaces the matching list currently in this browser.
+                  <code>archived_todos</code> files (with or without the date suffix). Importing replaces
+                  the matching list currently in this browser.
                 </p>
               </div>
               <div class="import-control">
@@ -421,7 +423,7 @@
       const info = formatInfo(normalized);
       const state = this.#handlers.getState();
       const list = target === 'current' ? state.todos : state.archived;
-      const filename = TT.EXPORT_FILE_NAMES[normalized][target];
+      const filename = TT.exportFileName(target, normalized);
       const text =
         normalized === 'csv' ? TT.serializeTodosCsv(list) : TT.serializeTodos(list);
       downloadTextFile(filename, text, info.mime);
@@ -465,7 +467,7 @@
       try {
         if (files.length > 2) {
           throw new Error(
-            `Choose at most two files: current_todos.${info.ext} and archived_todos.${info.ext}.`,
+            `Choose at most two files: current_todos and archived_todos ${info.label} files.`,
           );
         }
 
@@ -474,12 +476,12 @@
           const target = TT.importTargetForFile(file.name, format);
           if (!target) {
             throw new Error(
-              `“${file.name}” is not a current_todos.${info.ext} or archived_todos.${info.ext} file.`,
+              `“${file.name}” is not a current_todos or archived_todos ${info.label} file.`,
             );
           }
           if (targets.has(target)) {
             throw new Error(
-              `Choose only one current_todos.${info.ext} and one archived_todos.${info.ext} at a time.`,
+              `Choose only one current_todos and one archived_todos ${info.label} file at a time.`,
             );
           }
           targets.add(target);

@@ -28,6 +28,7 @@
 
   /** Render the archived ToDos tab. */
   function renderArchive(container, archived) {
+    const exportName = TT.exportFileName('archived', 'json');
     if (archived.length === 0) {
       container.innerHTML = `
         <div class="empty-state">
@@ -36,7 +37,7 @@
           <p>
             When a ToDo in the <strong>Done</strong> column is archived, it moves here.
             Archived ToDos are saved in this browser and can be exported as
-            <code>archived_todos.json</code>.
+            <code>${exportName}</code>.
           </p>
         </div>`;
       return;
@@ -48,7 +49,7 @@
           <h2>Archived ToDos</h2>
           <p>
             ${pluralize(archived.length, 'archived ToDo')} saved in this browser. Use
-            <strong>Import / Export</strong> to download them as <code>archived_todos.json</code>.
+            <strong>Import / Export</strong> to download them as <code>${exportName}</code>.
           </p>
         </div>
       </header>
