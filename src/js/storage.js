@@ -7,16 +7,41 @@
   const STORAGE_KEY = 'todoTracker.state.v1';
   const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
   const CSV_FIELDS = Object.freeze(['title', 'status', 'description', 'notes']);
-  const EXPORT_FILE_NAMES = Object.freeze({
-    json: Object.freeze({
-      current: 'current_todos.json',
-      archived: 'archived_todos.json',
-    }),
-    csv: Object.freeze({
-      current: 'current_todos.csv',
-      archived: 'archived_todos.csv',
-    }),
+  const EXPORT_FILE_BASES = Object.freeze({
+    current: 'current_todos',
+    archived: 'archived_todos',
   });
+
+  /** Format a local calendar date as yyyymmdd for export file names. */
+  function formatExportDate(date = new Date()) {
+    const value = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(value.getTime())) throw new Error('Invalid export date.');
+    const year = String(value.getFullYear()).padStart(4, '0');
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    const day = String(value.getDate()).padStart(2, '0');
+    return `${year}${month}${day}`;
+  }
+
+  function exportFileName(target, format = 'json', date = new Date()) {
+    const base = EXPORT_FILE_BASES[target] ?? EXPORT_FILE_BASES.current;
+    const normalized = String(format ?? 'json').toLowerCase() === 'csv' ? 'csv' : 'json';
+    return `${base}_${formatExportDate(date)}.${normalized}`;
+  }
+
+  /** Build the date-stamped export names for both lists in JSON and CSV. */
+  function getExportFileNames(date = new Date()) {
+    const stamp = formatExportDate(date);
+    return {
+      json: {
+        current: `${EXPORT_FILE_BASES.current}_${stamp}.json`,
+        archived: `${EXPORT_FILE_BASES.archived}_${stamp}.json`,
+      },
+      csv: {
+        current: `${EXPORT_FILE_BASES.current}_${stamp}.csv`,
+        archived: `${EXPORT_FILE_BASES.archived}_${stamp}.csv`,
+      },
+    };
+  }
 
   const IMPORT_FILE_PATTERNS = Object.freeze({
     json: Object.freeze({
@@ -253,8 +278,9 @@
   }
 
   /**
-   * Validate and normalize the contents of an imported current_todos.json or
-   * archived_todos.json file. Throws a user-facing Error when invalid.
+   * Validate and normalize the contents of an imported current_todos JSON file
+   * (with or without the yyyymmdd date suffix). Throws a user-facing Error when
+   * invalid.
    */
   function parseTodosJson(text, options = {}) {
     const { sourceName = 'The file' } = options;
@@ -273,9 +299,10 @@
   }
 
   /**
-   * Validate and normalize an imported current_todos.csv or archived_todos.csv
-   * file. The header row must contain title, status, description, and notes in
-   * any order; each remaining row is one ToDo.
+   * Validate and normalize an imported current_todos or archived_todos CSV file
+   * (with or without the yyyymmdd date suffix). The header row must contain
+   * title, status, description, and notes in any order; each remaining row is
+   * one ToDo.
    */
   function parseTodosCsv(text, options = {}) {
     const { sourceName = 'The file' } = options;
@@ -453,7 +480,10 @@
   Object.assign(TT, {
     STORAGE_KEY,
     MAX_IMPORT_BYTES,
-    EXPORT_FILE_NAMES,
+    EXPORT_FILE_BASES,
+    formatExportDate,
+    exportFileName,
+    getExportFileNames,
     CSV_FIELDS,
     normalizeStoredList,
     serializeTodos,

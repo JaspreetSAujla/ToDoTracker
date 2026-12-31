@@ -286,17 +286,47 @@ test('parseTodos dispatches JSON and CSV formats', () => {
   assert.throws(() => TT.parseTodos(csv, { format: 'xml' }), /Unsupported import format/);
 });
 
+test('export file names include the local yyyymmdd date suffix', () => {
+  const date = new Date(2026, 11, 31, 23, 59, 59);
+  assert.equal(TT.formatExportDate(date), '20261231');
+  assert.equal(TT.formatExportDate(new Date(2026, 0, 5, 0, 0, 0)), '20260105');
+  assert.equal(TT.formatExportDate(new Date(2026, 8, 9, 12, 0, 0)), '20260909');
+  assert.deepEqual(TT.getExportFileNames(date), {
+    json: {
+      current: 'current_todos_20261231.json',
+      archived: 'archived_todos_20261231.json',
+    },
+    csv: {
+      current: 'current_todos_20261231.csv',
+      archived: 'archived_todos_20261231.csv',
+    },
+  });
+  assert.equal(TT.exportFileName('current', 'json', date), 'current_todos_20261231.json');
+  assert.equal(TT.exportFileName('current', 'csv', date), 'current_todos_20261231.csv');
+  assert.equal(TT.exportFileName('archived', 'json', date), 'archived_todos_20261231.json');
+  assert.equal(TT.exportFileName('archived', 'csv', date), 'archived_todos_20261231.csv');
+});
+
 test('importTargetForFile recognizes current and archived file names', () => {
   assert.equal(TT.importTargetForFile('current_todos.json'), 'current');
   assert.equal(TT.importTargetForFile('archived_todos.json'), 'archived');
   assert.equal(TT.importTargetForFile('current_todos (1).json'), 'current');
   assert.equal(TT.importTargetForFile('archived_todos-2.json'), 'archived');
   assert.equal(TT.importTargetForFile('CURRENT_TODOS.JSON'), 'current');
+  assert.equal(TT.importTargetForFile('current_todos_20261231.json'), 'current');
+  assert.equal(TT.importTargetForFile('archived_todos_20261231.json'), 'archived');
+  assert.equal(TT.importTargetForFile('CURRENT_TODOS_20261231.JSON'), 'current');
   assert.equal(TT.importTargetForFile('current_todos.csv'), 'current');
   assert.equal(TT.importTargetForFile('archived_todos.csv'), 'archived');
   assert.equal(TT.importTargetForFile('current_todos (1).csv'), 'current');
   assert.equal(TT.importTargetForFile('archived_todos-2.csv'), 'archived');
   assert.equal(TT.importTargetForFile('ARCHIVED_TODOS.CSV'), 'archived');
+  assert.equal(TT.importTargetForFile('current_todos_20261231.csv'), 'current');
+  assert.equal(TT.importTargetForFile('archived_todos_20261231.csv'), 'archived');
+  assert.equal(TT.importTargetForFile('current_todos_20261231.json', 'json'), 'current');
+  assert.equal(TT.importTargetForFile('current_todos_20261231.csv', 'csv'), 'current');
+  assert.equal(TT.importTargetForFile('current_todos_20261231.json', 'csv'), null);
+  assert.equal(TT.importTargetForFile('current_todos_20261231.csv', 'json'), null);
   assert.equal(TT.importTargetForFile('current_todos.csv', 'csv'), 'current');
   assert.equal(TT.importTargetForFile('current_todos.csv', 'json'), null);
   assert.equal(TT.importTargetForFile('current_todos.json', 'csv'), null);

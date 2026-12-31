@@ -43,6 +43,9 @@ test('index.html loads the app with classic scripts so it works from file://', (
     for (const name of [
       'STATUSES',
       'validateDraft',
+      'formatExportDate',
+      'exportFileName',
+      'getExportFileNames',
       'serializeTodosCsv',
       'parseTodosJson',
       'parseTodosCsv',

@@ -8,8 +8,8 @@ Open `src/index.html` in a browser (double-click it, or drag it into a browser w
 
 Your ToDos are saved automatically in this browser on this device. Use **Import / Export** in the top-right corner to:
 
-- **Export** your ToDos as `current_todos` and `archived_todos` files in JSON or CSV — choose the format from each Export dropdown (keep them in `./toDos/` as a backup).
-- **Import** either or both files back into the browser as JSON or CSV — choose the format from the Import dropdown first, then select the matching files. Importing replaces the matching list in the browser after a confirmation step.
+- **Export** your ToDos as `current_todos` and `archived_todos` files in JSON or CSV — choose the format from each Export dropdown (keep them in `./toDos/` as a backup). Export file names include the local export date as a `yyyymmdd` suffix, e.g. `current_todos_20261231.json`.
+- **Import** either or both files back into the browser as JSON or CSV — choose the format from the Import dropdown first, then select the matching files. Dated names and the older undated names (e.g. `current_todos.json`) are both accepted. Importing replaces the matching list in the browser after a confirmation step.
 
 Browsers do not let a local HTML file write to disk silently, so the files in `./toDos/` are updated through Export rather than automatically. The exported JSON and CSV formats match what Import expects.
 
@@ -22,7 +22,7 @@ Browsers do not let a local HTML file write to disk silently, so the files in `.
 - **Click a card or list row** to open it in a pop-up where Title, Description, Notes, and Status are all editable
 - **Done ToDos can be archived or deleted** from the pop-up
 - **Archived tab** listing archived ToDos, with Restore (back to Done) and Delete actions
-- **Import / Export** dialog with JSON and CSV format dropdowns for backing up and loading `current_todos` and `archived_todos`
+- **Import / Export** dialog with JSON and CSV format dropdowns for backing up and loading date-stamped `current_todos` and `archived_todos` files
 - Dark colour scheme by default, keyboard-accessible tabs, focus-trapped modals, and a responsive layout
 
 ## Data
@@ -33,10 +33,12 @@ JSON exports use a pretty-printed array of ToDo objects. CSV exports start with 
 
 | File | Contents |
 | --- | --- |
-| `./toDos/current_todos.json` | Exported active ToDos shown on the board |
-| `./toDos/archived_todos.json` | Exported archived ToDos |
-| `./toDos/current_todos.csv` | Exported active ToDos in CSV format |
-| `./toDos/archived_todos.csv` | Exported archived ToDos in CSV format |
+| `./toDos/current_todos_yyyymmdd.json` | Exported active ToDos shown on the board |
+| `./toDos/archived_todos_yyyymmdd.json` | Exported archived ToDos |
+| `./toDos/current_todos_yyyymmdd.csv` | Exported active ToDos in CSV format |
+| `./toDos/archived_todos_yyyymmdd.csv` | Exported archived ToDos in CSV format |
+
+Here `yyyymmdd` is the local calendar date at export time, for example `current_todos_20261231.json`.
 
 Browser storage uses the `todoTracker.state.v1` key in `localStorage` and holds both lists together, so every change is saved atomically. If browser storage is blocked, the app falls back to in-memory storage for that tab and shows a warning. The `toDos/` folder is gitignored.
 
