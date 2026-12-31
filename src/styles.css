@@ -454,14 +454,20 @@ code {
   display: grid;
   place-items: center;
   flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
-  color: #fff;
-  background: linear-gradient(140deg, #818cf8, #6366f1 45%, #7c3aed);
+  width: 72px;
+  height: 72px;
+  padding: 3px;
+  border-radius: 20px;
+  background: linear-gradient(140deg, #34c96b, #1fa34a 45%, #146b34);
   box-shadow:
-    0 10px 26px rgba(99, 102, 241, 0.38),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    0 10px 26px rgba(31, 163, 74, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.brand-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .brand-text h1 {
@@ -1788,9 +1794,10 @@ code {
   }
 
   .brand-mark {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
+    width: 66px;
+    height: 66px;
+    padding: 3px;
+    border-radius: 18px;
   }
 
   .brand-text h1 {
