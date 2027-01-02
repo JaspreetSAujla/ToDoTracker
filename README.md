@@ -16,18 +16,18 @@ Browsers do not let a local HTML file write to disk silently, so the files in `.
 ## Features
 
 - **Table View** with four status columns: To Do, In Progress, In Review, Done
-- **Drag and drop** a card to another column to move it and update its status
-- **List View** tab showing the same ToDos grouped under the same four status headings
+- **Drag and drop** cards to reorder them within a column, or drop between cards in another column to move them there and update their status
+- **List View** tab showing the same ToDos grouped under the same four status headings, with the same drag-and-drop reordering and cross-section moves
 - **New ToDo** opens a pop-up with required Title and Description and optional Notes; new ToDos start in To Do
 - **Click a card or list row** to open it in a pop-up where Title, Description, Notes, and Status are all editable
 - **Done ToDos can be archived or deleted** from the pop-up
-- **Archived tab** listing archived ToDos, with Restore (back to Done) and Delete actions
+- **Archived tab** listing archived ToDos in the order they were archived (least recently archived at the top, most recently archived at the bottom), with Restore (back to Done) and Delete actions
 - **Import / Export** dialog with JSON and CSV format dropdowns for backing up and loading date-stamped `current_todos` and `archived_todos` files
 - Dark colour scheme by default, keyboard-accessible tabs, focus-trapped modals, and a responsive layout
 
 ## Data
 
-Every ToDo has exactly four fields: `title`, `status`, `description`, and `notes`. `notes` may be an empty string; exported files always include it, and imported files must include all four fields. Field limits are 200 characters for `title`, 5000 for `description`, and 10000 for `notes`.
+Every ToDo has exactly four fields: `title`, `status`, `description`, and `notes`. `notes` may be an empty string; exported files always include it, and imported files must include all four fields. Field limits are 200 characters for `title`, 5000 for `description`, and 10000 for `notes`. The order of items in each column/section is saved in the array order of the current ToDos, so reordering is preserved across reloads and in JSON/CSV exports. Archived ToDos keep their archive order in the exported archived array.
 
 JSON exports use a pretty-printed array of ToDo objects. CSV exports start with the header row `title,status,description,notes`; fields containing commas, quotes, or newlines are quoted using standard RFC 4180 rules. CSV imports require that header row (columns may appear in any order) and apply the same field validation as JSON. Archived imports are treated as `Done` in both formats.
 
@@ -75,4 +75,4 @@ node --test
 # or: npm test
 ```
 
-The suite covers draft validation (including optional Notes), JSON and CSV export/import parsing and required Notes validation, localStorage persistence and fallbacks, store mutations and archive rules, atomic imports, and that every script referenced by `index.html` loads in order.
+The suite covers draft validation (including optional Notes), JSON and CSV export/import parsing and required Notes validation, localStorage persistence and fallbacks, store mutations, drag-and-drop reordering (including cross-status moves), archive rules and archive ordering, atomic imports, view markup, and that every script referenced by `index.html` loads in order.

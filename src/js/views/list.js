@@ -2,12 +2,12 @@
   'use strict';
 
   const TT = (global.TodoTracker = global.TodoTracker || {});
-  const { STATUSES, statusSlug, escapeHtml, groupByStatus, statusPill } = TT;
+  const { STATUSES, statusSlug, escapeHtml, groupByStatus, statusPill, icons } = TT;
 
   function renderRow({ todo, index }) {
     const slug = statusSlug(todo.status);
     return `
-      <li class="list-row-item">
+      <li class="list-row-item" draggable="true" data-index="${index}">
         <button
           class="list-row"
           type="button"
@@ -18,7 +18,10 @@
             <span class="list-row-title">${escapeHtml(todo.title)}</span>
             <span class="list-row-desc">${escapeHtml(todo.description)}</span>
           </span>
-          ${statusPill(todo.status, slug)}
+          <span class="list-row-side">
+            ${statusPill(todo.status, slug)}
+            <span class="drag-handle" aria-hidden="true">${icons.grip}</span>
+          </span>
         </button>
       </li>`;
   }

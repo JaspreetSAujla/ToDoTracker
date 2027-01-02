@@ -817,6 +817,28 @@ code {
   cursor: grabbing;
 }
 
+.card.is-drop-before::after,
+.card.is-drop-after::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  left: 4px;
+  z-index: 2;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--status-color);
+  box-shadow: 0 0 10px var(--status-color);
+  pointer-events: none;
+}
+
+.card.is-drop-before::after {
+  top: -7px;
+}
+
+.card.is-drop-after::after {
+  bottom: -7px;
+}
+
 .card-head {
   display: flex;
   align-items: flex-start;
@@ -936,6 +958,16 @@ code {
   border-radius: var(--radius-lg);
   background: linear-gradient(180deg, rgba(20, 28, 44, 0.9), rgba(13, 19, 31, 0.9));
   box-shadow: 0 12px 30px rgba(2, 6, 16, 0.22);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.list-section.is-drop-target {
+  border-color: var(--status-color);
+  box-shadow:
+    0 0 0 1px var(--status-color),
+    0 18px 44px rgba(2, 6, 16, 0.45);
 }
 
 .list-section-head {
@@ -958,8 +990,41 @@ code {
   list-style: none;
 }
 
+.list-row-item {
+  position: relative;
+  cursor: grab;
+  user-select: none;
+}
+
 .list-row-item + .list-row-item {
   border-top: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+.list-row-item.is-dragging {
+  opacity: 0.38;
+  cursor: grabbing;
+}
+
+.list-row-item.is-drop-before::after,
+.list-row-item.is-drop-after::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  left: 12px;
+  z-index: 2;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--status-color);
+  box-shadow: 0 0 10px var(--status-color);
+  pointer-events: none;
+}
+
+.list-row-item.is-drop-before::after {
+  top: 0;
+}
+
+.list-row-item.is-drop-after::after {
+  bottom: 0;
 }
 
 .list-row {
@@ -973,6 +1038,7 @@ code {
   background: transparent;
   color: inherit;
   text-align: left;
+  cursor: inherit;
   transition: background-color 0.14s ease;
 }
 
@@ -982,6 +1048,19 @@ code {
 
 .list-row:focus-visible {
   outline-offset: -2px;
+}
+
+.list-row-side {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 14px;
+}
+
+.list-row-item:hover .drag-handle,
+.list-row-item:focus-within .drag-handle {
+  opacity: 1;
+  color: var(--muted);
 }
 
 .list-row-main {
