@@ -105,6 +105,107 @@ test('remove deletes by index and reports missing indexes', () => {
   assert.throws(() => store.remove(3), /ToDo not found/);
 });
 
+test('move reorders ToDos within a status column and persists the order', () => {
+  const { store, adapter } = makeStore({
+    todos: [
+      { title: 'One', status: 'To Do', description: '1', notes: '' },
+      { title: 'Two', status: 'To Do', description: '2', notes: '' },
+      { title: 'Three', status: 'To Do', description: '3', notes: '' },
+    ],
+  });
+
+  store.move(2, 'To Do', 1);
+  assert.deepEqual(
+    store.state.todos.map((todo) => todo.title),
+    ['One', 'Three', 'Two'],
+  );
+  assert.deepEqual(
+    adapter.load().todos.map((todo) => todo.title),
+    ['One', 'Three', 'Two'],
+  );
+
+  store.move(0, 'To Do', null);
+  assert.deepEqual(
+    store.state.todos.map((todo) => todo.title),
+    ['Three', 'Two', 'One'],
+  );
+
+  store.move(2, 'To Do', 0);
+  assert.deepEqual(
+    store.state.todos.map((todo) => todo.title),
+    ['One', 'Three', 'Two'],
+  );
+});
+
+test('move accepts cross-column drops at a specific position and validates input', () => {
+  const { store, adapter } = makeStore({
+    todos: [
+      { title: 'A', status: 'To Do', description: 'a', notes: '' },
+      { title: 'B', status: 'In Progress', description: 'b', notes: '' },
+      { title: 'C', status: 'In Progress', description: 'c', notes: '' },
+      { title: 'D', status: 'Done', description: 'd', notes: '' },
+    ],
+  });
+
+  store.move(0, 'In Progress', 2);
+  assert.deepEqual(
+    store.state.todos.map((todo) => `${todo.title}:${todo.status}`),
+    ['B:In Progress', 'A:In Progress', 'C:In Progress', 'D:Done'],
+  );
+  assert.deepEqual(
+    adapter.load().todos.map((todo) => `${todo.title}:${todo.status}`),
+    ['B:In Progress', 'A:In Progress', 'C:In Progress', 'D:Done'],
+  );
+
+  store.move(3, 'To Do', null);
+  assert.deepEqual(store.state.todos[3], {
+    title: 'D',
+    status: 'To Do',
+    description: 'd',
+    notes: '',
+  });
+
+  const before = store.state;
+  store.move(0, 'In Progress', 1);
+  assert.equal(store.state, before);
+
+  assert.throws(() => store.move(9, 'To Do'), /ToDo not found/);
+  assert.throws(() => store.move(0, 'Blocked'), /Status must be one of/);
+  assert.throws(() => store.move(0, 'In Progress', 0), /Invalid drop position/);
+  assert.throws(() => store.move(0, 'In Progress', -1), /Invalid drop position/);
+  assert.throws(() => store.move(0, 'In Progress', 99), /Invalid drop position/);
+});
+
+test('archived ToDos stay in the order they were archived', () => {
+  const { store, adapter } = makeStore({
+    todos: [
+      { title: 'First', status: 'Done', description: '1', notes: '' },
+      { title: 'Second', status: 'Done', description: '2', notes: '' },
+      { title: 'Third', status: 'Done', description: '3', notes: '' },
+    ],
+  });
+
+  store.archive(2);
+  store.archive(0);
+  store.archive(0);
+
+  assert.deepEqual(
+    store.state.archived.map((todo) => todo.title),
+    ['Third', 'First', 'Second'],
+  );
+  assert.deepEqual(
+    adapter.load().archived.map((todo) => todo.title),
+    ['Third', 'First', 'Second'],
+  );
+
+  store.restore(1);
+  store.archive(store.state.todos.length - 1);
+  assert.deepEqual(
+    store.state.archived.map((todo) => todo.title),
+    ['Third', 'Second', 'First'],
+  );
+});
+
 test('archiving only accepts Done ToDos and moves them out of the board', () => {
   const { store } = makeStore({
     todos: [

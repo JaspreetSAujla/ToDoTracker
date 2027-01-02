@@ -77,6 +77,52 @@
       this.#persist({ todos, archived: this.state.archived });
     }
 
+    /**
+     * Move a ToDo to a position in a status column/section, optionally changing
+     * its status. `beforeIndex` is the original array index of the ToDo that the
+     * moved item should be inserted before, or null to place it at the end of the
+     * target status group.
+     */
+    move(index, targetStatus, beforeIndex = null) {
+      const { STATUSES } = TT;
+      if (!STATUSES.includes(targetStatus)) {
+        throw new Error(`Status must be one of: ${STATUSES.join(', ')}.`);
+      }
+
+      const todos = [...this.state.todos];
+      const existing = this.#assertIndex(todos, index, 'ToDo not found.');
+      if (
+        beforeIndex !== null &&
+        beforeIndex !== undefined &&
+        (!Number.isInteger(beforeIndex) ||
+          beforeIndex < 0 ||
+          beforeIndex >= todos.length ||
+          beforeIndex === index)
+      ) {
+        throw new Error('Invalid drop position.');
+      }
+
+      const [removed] = todos.splice(index, 1);
+      const moved = { ...removed, status: targetStatus };
+      let insertAt;
+      if (beforeIndex === null || beforeIndex === undefined) {
+        let lastInStatus = -1;
+        for (let i = todos.length - 1; i >= 0; i -= 1) {
+          if (todos[i].status === targetStatus) {
+            lastInStatus = i;
+            break;
+          }
+        }
+        insertAt = lastInStatus === -1 ? todos.length : lastInStatus + 1;
+      } else {
+        insertAt = beforeIndex > index ? beforeIndex - 1 : beforeIndex;
+      }
+
+      if (existing.status === targetStatus && insertAt === index) return;
+      todos.splice(insertAt, 0, moved);
+      this.#persist({ todos, archived: this.state.archived });
+    }
+
     /** Move a Done item from the board into the archive. */
     archive(index) {
       const { DONE_STATUS } = TT;

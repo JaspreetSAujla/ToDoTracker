@@ -303,11 +303,129 @@
 
     // ------------------------------------------------------ board: drag & drop
 
+    function clearDropIndicators(container) {
+      for (const element of container.querySelectorAll('.is-drop-before, .is-drop-after')) {
+        element.classList.remove('is-drop-before', 'is-drop-after');
+      }
+    }
+
     function clearDragState() {
       dragState.index = null;
-      for (const element of elements.board.querySelectorAll('.is-dragging, .is-drop-target')) {
-        element.classList.remove('is-dragging', 'is-drop-target');
+      for (const container of [elements.board, elements.list]) {
+        for (const element of container.querySelectorAll(
+          '.is-dragging, .is-drop-target, .is-drop-before, .is-drop-after',
+        )) {
+          element.classList.remove(
+            'is-dragging',
+            'is-drop-target',
+            'is-drop-before',
+            'is-drop-after',
+          );
+        }
       }
+    }
+
+    function findDropPosition(zone, itemSelector, clientY, draggedIndex) {
+      const items = [...zone.querySelectorAll(itemSelector)].filter(
+        (item) => Number(item.dataset.index) !== draggedIndex,
+      );
+      for (const item of items) {
+        const record = item.getBoundingClientRect();
+        if (clientY < record.top + record.height / 2) {
+          return {
+            beforeIndex: Number(item.dataset.index),
+            indicator: item,
+            placement: 'before',
+          };
+        }
+      }
+      const last = items[items.length - 1];
+      return {
+        beforeIndex: null,
+        indicator: last ?? null,
+        placement: last ? 'after' : null,
+      };
+    }
+
+    function wireDragReorder(container, zoneSelector, itemSelector) {
+      container.addEventListener('dragstart', (event) => {
+        const item = event.target.closest?.(itemSelector);
+        if (!item) return;
+        const index = Number(item.dataset.index);
+        if (!Number.isInteger(index) || index < 0) {
+          event.preventDefault();
+          return;
+        }
+        dragState.index = index;
+        item.classList.add('is-dragging');
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', String(index));
+          event.dataTransfer.setData('application/x-todo-index', String(index));
+        }
+      });
+
+      container.addEventListener('dragend', (event) => {
+        const item = event.target.closest?.(itemSelector);
+        if (item) item.classList.remove('is-dragging');
+        clearDragState();
+        lastDragEndedAt = performance.now();
+      });
+
+      container.addEventListener('dragover', (event) => {
+        if (dragState.index === null) return;
+        const zone = event.target.closest?.(zoneSelector);
+        if (!zone) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        for (const other of container.querySelectorAll(`${zoneSelector}.is-drop-target`)) {
+          if (other !== zone) other.classList.remove('is-drop-target');
+        }
+        zone.classList.add('is-drop-target');
+        clearDropIndicators(container);
+        const position = findDropPosition(zone, itemSelector, event.clientY, dragState.index);
+        if (position.indicator) {
+          position.indicator.classList.add(
+            position.placement === 'before' ? 'is-drop-before' : 'is-drop-after',
+          );
+        }
+      });
+
+      container.addEventListener('dragleave', (event) => {
+        const zone = event.target.closest?.(zoneSelector);
+        if (!zone) return;
+        const next = event.relatedTarget;
+        if (!next || !zone.contains(next)) {
+          zone.classList.remove('is-drop-target');
+          clearDropIndicators(zone);
+        }
+      });
+
+      container.addEventListener('drop', (event) => {
+        if (dragState.index === null) return;
+        const zone = event.target.closest?.(zoneSelector);
+        if (!zone) return;
+        event.preventDefault();
+
+        let index = dragState.index;
+        const transferred = event.dataTransfer?.getData('application/x-todo-index');
+        if (transferred !== undefined && transferred !== '') {
+          const parsed = Number(transferred);
+          if (Number.isInteger(parsed)) index = parsed;
+        }
+        const targetStatus = zone.dataset.status;
+        const position = findDropPosition(zone, itemSelector, event.clientY, index);
+        clearDragState();
+        lastDragEndedAt = performance.now();
+
+        const todo = store.state.todos[index];
+        if (!todo) return;
+        const statusChanged = todo.status !== targetStatus;
+        runAction(
+          () => store.move(index, targetStatus, position.beforeIndex),
+          statusChanged ? `Moved to ${targetStatus}.` : null,
+        );
+      });
     }
 
     function wireBoard() {
@@ -325,80 +443,17 @@
         openEditFromElement(card);
       });
 
-      elements.board.addEventListener('dragstart', (event) => {
-        const card = event.target.closest('.card');
-        if (!card) return;
-        const index = Number(card.dataset.index);
-        if (!Number.isInteger(index)) {
-          event.preventDefault();
-          return;
-        }
-        dragState.index = index;
-        card.classList.add('is-dragging');
-        if (event.dataTransfer) {
-          event.dataTransfer.effectAllowed = 'move';
-          event.dataTransfer.setData('text/plain', String(index));
-          event.dataTransfer.setData('application/x-todo-index', String(index));
-        }
-      });
-
-      elements.board.addEventListener('dragend', (event) => {
-        const card = event.target.closest?.('.card');
-        if (card) card.classList.remove('is-dragging');
-        clearDragState();
-        lastDragEndedAt = performance.now();
-      });
-
-      elements.board.addEventListener('dragover', (event) => {
-        if (dragState.index === null) return;
-        const column = event.target.closest('.column');
-        if (!column) return;
-        event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-        for (const other of elements.board.querySelectorAll('.column.is-drop-target')) {
-          if (other !== column) other.classList.remove('is-drop-target');
-        }
-        column.classList.add('is-drop-target');
-      });
-
-      elements.board.addEventListener('dragleave', (event) => {
-        const column = event.target.closest?.('.column');
-        if (!column) return;
-        const next = event.relatedTarget;
-        if (!next || !column.contains(next)) column.classList.remove('is-drop-target');
-      });
-
-      elements.board.addEventListener('drop', (event) => {
-        if (dragState.index === null) return;
-        const column = event.target.closest('.column');
-        if (!column) return;
-        event.preventDefault();
-
-        let index = dragState.index;
-        const transferred = event.dataTransfer?.getData('application/x-todo-index');
-        if (transferred !== undefined && transferred !== '') {
-          const parsed = Number(transferred);
-          if (Number.isInteger(parsed)) index = parsed;
-        }
-        const targetStatus = column.dataset.status;
-        clearDragState();
-        lastDragEndedAt = performance.now();
-
-        const todo = store.state.todos[index];
-        if (!todo || todo.status === targetStatus) return;
-
-        runAction(
-          () => store.update(index, { ...todo, status: targetStatus }),
-          `Moved to ${targetStatus}.`,
-        );
-      });
+      wireDragReorder(elements.board, '.column', '.card');
     }
 
     function wireList() {
       elements.list.addEventListener('click', (event) => {
+        if (performance.now() - lastDragEndedAt < 150) return;
         const row = event.target.closest('.list-row');
         if (row) openEditFromElement(row);
       });
+
+      wireDragReorder(elements.list, '.list-section', '.list-row-item');
     }
 
     function wireArchive() {
